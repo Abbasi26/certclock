@@ -103,8 +103,6 @@ def _strip_url_scheme_and_path(url: str) -> str:
     parsed = urlparse(url)
     if not parsed.netloc:
         raise ValueError(f"invalid URL: {url!r}")
-    hostport = parsed.netloc
-    # Remove userinfo if present (e.g., user:pass@host:port)
-    if "@" in hostport:
-        hostport = hostport.split("@", 1)[1]
-    return hostport
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("TLS endpoints must not contain userinfo")
+    return parsed.netloc
