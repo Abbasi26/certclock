@@ -72,6 +72,8 @@ def test_hosts_parser_rejects_extra_fields(endpoint: str):
         ("https://10.0.0.8:8443/v1/cert", "10.0.0.8", 8443, "10.0.0.8"),
         ("https://[::1]:443/", "::1", 443, "::1"),
         ("https://[2001:db8::10]:8443/path", "2001:db8::10", 8443, "2001:db8::10"),
+        ("https://vpn.example.test/path/@name", "vpn.example.test", 443, "vpn.example.test"),
+        ("https://vpn.example.test/path?name=@value", "vpn.example.test", 443, "vpn.example.test"),
     ],
 )
 def test_hosts_parser_accepts_urls(
@@ -90,6 +92,23 @@ def test_hosts_parser_url_with_custom_sni():
     assert endpoints[0].host == "vpn.example.test"
     assert endpoints[0].port == 443
     assert endpoints[0].sni == "custom-sni.example.test"
+
+
+@pytest.mark.parametrize("scheme", ["http", "https"])
+@pytest.mark.parametrize(
+    "authority",
+    [
+        "user@vpn.example.test",
+        "user:placeholder@vpn.example.test",
+        ":placeholder@vpn.example.test",
+        "@vpn.example.test",
+    ],
+)
+def test_hosts_parser_rejects_url_userinfo(scheme: str, authority: str):
+    with pytest.raises(ValueError) as exc_info:
+        parse_hosts(f"# heading\n{scheme}://{authority}/path")
+
+    assert str(exc_info.value) == "hosts line 2: TLS endpoints must not contain userinfo"
 
 
 @pytest.mark.parametrize(
