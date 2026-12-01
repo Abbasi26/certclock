@@ -80,12 +80,12 @@
 - Ersatz atomar über eine exklusiv erzeugte, versteckte Datei direkt im Verzeichnis der
   Zustandsdatei: vollständig schreiben, flush/fsync, schließen, dann `os.replace`.
   Quelle und Ziel liegen dadurch auf demselben Dateisystem, auch bei externem DB-Verzeichnis.
-  Kein Kopier-Fallback und kein Ersatz über eine Datei unter `./.oc-tmp/` auf anderem Mount.
+  Kein Kopier-Fallback und kein Ersatz über eine Datei in einem temporären Testverzeichnis auf anderem Mount.
 - Die benachbarte Ersatzdatei ist notwendiger Bestandteil der produktiven Persistenz und die
   eng begrenzte Laufzeitausnahme zur Arbeitsbaumregel aus `AGENTS.md`, kein allgemeiner
   Arbeits- oder Testpfad. Die Verzeichnisrechte müssen Erstellen und Ersetzen erlauben.
   In dieser Überarbeitung entstehen keine solchen Laufzeitdateien. Sämtliche temporären
-  Arbeits- und Testdateien liegen unter `./.oc-tmp/`; Test-DB und Ersatzdatei liegen dort
+  Arbeits- und Testdateien liegen in einem temporären Testverzeichnis; Test-DB und Ersatzdatei liegen dort
   gemeinsam. Keine Änderung an `AGENTS.md` oder an DB-Inhalten für die Zustandspersistenz.
 - Im normalen Abschluss und bei behandelbaren Fehlern die Ersatzdatei entfernen; bei hartem
   Prozessabbruch kann sie zurückbleiben, darf aber nie als gültiger Zustand geladen werden.
@@ -175,7 +175,7 @@
 ## Konkrete Testfälle
 - Feste UTC-Zeit aus `now`, synthetische Fingerabdrücke, keine Wartezeiten oder echten Dienste.
 - HTTP durch Stub ersetzen, Aufrufzahl und Nutzdaten prüfen; unerwartete Netzaufrufe abbrechen.
-- Alle Testpfade inklusive pytest-Basis und Cache unter `./.oc-tmp/` halten.
+- Alle Testpfade inklusive pytest-Basis und Cache in einem temporären Testverzeichnis halten.
 - Jeweils zwei Läufe gegen dieselbe DB/Datei, aber Zustand erneut von Platte laden:
   Erstlauf WARN/CRIT sendet einmal, identischer Folgelauf sendet nicht; erster OK-Lauf nie.
 - Erstlaufmatrix für beide Befehle: ausschließlich OK, ausschließlich WARN, ausschließlich
@@ -211,7 +211,7 @@
 - Ersatzdatei im Elternverzeichnis des Zustands und Verwendung von `os.replace` prüfen;
   Schreib-/Ersetzungsfehler erhalten alten Zustand und räumen die Ersatzdatei auf. DB-Pfade
   außerhalb des aktuellen Arbeitsverzeichnisses durch getrennte DB- und Arbeitsverzeichnisse
-  unter dem ursprünglichen `./.oc-tmp/` darstellen; keine echten externen Verzeichnisse oder
+  in einem temporären Testverzeichnis darstellen; keine echten externen Verzeichnisse oder
   zusätzlichen Mounts voraussetzen.
 - Ohne Option senden zwei Läufe weiterhin zweimal und erzeugen keine Zustandsdatei.
 - Bestehende Ausgabeformate prüfen: Wechsel sichtbar, bisherige Nutzdaten ohne Option gleich.
@@ -231,7 +231,7 @@
 1. Die atomare Ersatzdatei liegt neben der Zustandsdatei. Nur so ist `os.replace` auch bei
    Datenbanken außerhalb des Arbeitsverzeichnisses auf demselben Dateisystem möglich.
    Die Laufzeitausnahme ist auf diese Persistenz begrenzt; Arbeits- und Testdateien bleiben
-   unter `./.oc-tmp/`. Es gibt keinen nichtatomaren Kopier-Fallback.
+   in einem temporären Testverzeichnis. Es gibt keinen nichtatomaren Kopier-Fallback.
 2. `scan` berechnet Wechsel vor dem Schreiben der Berichte. Zustands- und Erfassungslücken
    verhindern daher auch eine irreführende neue Vorschau. `write_reports` und `_send` nutzen
    denselben Plan; Tests prüfen die echte Vorschau-Datei und stdout. Die vorgelagerte
@@ -253,5 +253,5 @@
    Kontextänderungen und die ODER-Verknüpfung bei `scan` werden getrennt abgesichert.
    Ziel-URL und Format gehen nur gehasht in den Vergleichskontext ein.
 7. Neue Versandtests ersetzen den HTTP-Aufruf durch Stubs, verwenden feste Zeiten und
-   ausschließlich lokale Pfade unter `./.oc-tmp/`; bestehende Netzwerktests werden dafür
+   ausschließlich lokale Pfade in einem temporären Testverzeichnis; bestehende Netzwerktests werden dafür
    weder benötigt noch erweitert.
