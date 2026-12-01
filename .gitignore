@@ -15,4 +15,3 @@ testResults.xml
 .tmp/
 test-results/
 playwright-report/
-.oc-tmp/
