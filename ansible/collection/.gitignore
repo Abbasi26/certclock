@@ -2,7 +2,3 @@
 playbooks/
 LICENSE
 *.tar.gz
-test-results/
-playwright-report/
-.oc-tmp/
-.tmp/
