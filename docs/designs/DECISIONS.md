@@ -1,5 +1,21 @@
 # Design decisions
 
+## 2026-12-01: Benachrichtigung nur bei Zustandswechsel
+
+**Design:** [2026-12-01-notifychange.md](2026-12-01-notifychange.md)
+
+### Entscheidungen
+
+1. Zustände werden pro SHA-256-Fingerabdruck als OK, WARN oder CRIT gespeichert; unbekannte
+   WARN/CRIT-Stufen werden mit `previous: null` gemeldet, unbekannte OK-Stufen nur vorgemerkt.
+2. Schwellen, Fenster und ein Hash aus Ziel und Format bilden den Vergleichskontext. Ein
+   Kontextwechsel beginnt eine neue Baseline, ohne Zieladressen im Klartext zu speichern.
+3. Zustandsfortschritt erfolgt nur bei `--send`: ohne Wechsel direkt, mit Wechsel erst nach
+   explizit geprüftem HTTP-2xx-Status. Erfassungslücken verhindern Versand und Speicherung.
+4. Die Ersatzdatei liegt für einen atomaren Austausch im Verzeichnis der Zustandsdatei.
+5. `scan` berechnet Wechsel vor den Berichten; Vorschau, POST und gespeicherter Zustand
+   verwenden dadurch dieselbe, nach Fingerabdruck sortierte Wechselmenge.
+
 ## 2026-11-03: `check --db` Opens the Database Read-Only
 
 **Design:** [2026-11-03-check-db-oeffnet-die-datenbank-nur-lesen.md](2026-11-03-check-db-oeffnet-die-datenbank-nur-lesen.md)

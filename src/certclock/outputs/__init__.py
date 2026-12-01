@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from certclock.models import Report
+from certclock.notify_state import NotificationChange
 from certclock.outputs.checkmk import render_checkmk
 from certclock.outputs.html_report import render_html
 from certclock.outputs.ics import render_ics
@@ -20,6 +21,7 @@ def write_reports(
     output_dir: str | Path,
     *,
     markdown_limit: int | None = 50,
+    webhook_changes: list[NotificationChange] | None = None,
 ) -> dict[str, Path]:
     directory = Path(output_dir)
     directory.mkdir(parents=True, exist_ok=True)
@@ -43,7 +45,7 @@ def write_reports(
         render_markdown(report, limit=markdown_limit), encoding="utf-8"
     )
     files["webhook_preview"].write_text(
-        json.dumps(preview_document(report), indent=2) + "\n",
+        json.dumps(preview_document(report, changes=webhook_changes), indent=2) + "\n",
         encoding="utf-8",
     )
     return files

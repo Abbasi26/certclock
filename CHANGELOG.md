@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Webhooks: optional `--only-on-change` delivery for `notify` and `scan`, with per-certificate OK/WARN/CRIT state, first-run baselines, transition details in previews and payloads, and state advancement only after HTTP 2xx
 - CI: the setuptools build backend is in the hash-pinned `requirements-ci.txt`, and the project is installed with `--no-build-isolation`, so the build no longer downloads an unhashed setuptools.
 - Action: `action.yml` installs runtime dependencies from the hash-pinned `requirements-action.txt` (`--require-hashes`, compiled from `requirements-action.in`), then CertClock itself with `--no-deps --no-build-isolation`.
 - Dependabot: weekly Python updates (uv ecosystem) for `pyproject.toml`, `requirements-ci.in` and the hash-pinned `requirements-ci.txt`. `requirements-ci.txt` is now compiled from `requirements-ci.in` so Dependabot can recompile it with hashes.

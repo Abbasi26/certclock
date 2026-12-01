@@ -9,6 +9,7 @@ import urllib.request
 from certclock import __version__
 from certclock.dates import format_datetime
 from certclock.models import Report, ReportCert
+from certclock.notify_state import NotificationChange
 
 _FORMATS = ("generic", "slack", "teams")
 
@@ -21,10 +22,12 @@ def certificates_in_window(report: Report) -> list[ReportCert]:
     ]
 
 
-def generic_payload(report: Report) -> dict:
+def generic_payload(
+    report: Report, *, changes: list[NotificationChange] | None = None
+) -> dict:
     chosen = certificates_in_window(report)
     counts = report.summary()
-    return {
+    payload = {
         "tool": "certclock",
         "version": __version__,
         "generated_at": format_datetime(report.generated_at),
@@ -49,13 +52,20 @@ def generic_payload(report: Report) -> dict:
             for cert in chosen
         ],
     }
+    if changes is not None:
+        payload["changes"] = [change.to_dict() for change in changes]
+    return payload
 
 
-def slack_payload(report: Report) -> dict:
-    return {"text": _text(report)}
+def slack_payload(
+    report: Report, *, changes: list[NotificationChange] | None = None
+) -> dict:
+    return {"text": _text(report, changes=changes)}
 
 
-def teams_payload(report: Report) -> dict:
+def teams_payload(
+    report: Report, *, changes: list[NotificationChange] | None = None
+) -> dict:
     counts = report.summary()
     urgent = len(certificates_in_window(report))
     color = "9d2c2c" if counts["expired"] or urgent else "0f6e6b"
@@ -65,28 +75,32 @@ def teams_payload(report: Report) -> dict:
         "themeColor": color,
         "summary": "CertClock certificate expiries",
         "title": f"CertClock: {urgent} certificate(s) inside {report.notify_within_days} days",
-        "text": _text(report),
+        "text": _text(report, changes=changes),
     }
 
 
-def preview_document(report: Report) -> dict:
+def preview_document(
+    report: Report, *, changes: list[NotificationChange] | None = None
+) -> dict:
     return {
         "sent": False,
         "note": "Preview only. CertClock does not send a webhook unless you pass --send.",
-        "generic": generic_payload(report),
-        "slack": slack_payload(report),
-        "teams": teams_payload(report),
+        "generic": generic_payload(report, changes=changes),
+        "slack": slack_payload(report, changes=changes),
+        "teams": teams_payload(report, changes=changes),
     }
 
 
-def payload_for(report: Report, fmt: str) -> dict:
+def payload_for(
+    report: Report, fmt: str, *, changes: list[NotificationChange] | None = None
+) -> dict:
     if fmt not in _FORMATS:
         raise ValueError(f"webhook format must be one of: {', '.join(_FORMATS)}")
     if fmt == "slack":
-        return slack_payload(report)
+        return slack_payload(report, changes=changes)
     if fmt == "teams":
-        return teams_payload(report)
-    return generic_payload(report)
+        return teams_payload(report, changes=changes)
+    return generic_payload(report, changes=changes)
 
 
 def send_webhook(url: str, payload: dict, timeout: float = 15.0) -> int:
@@ -113,7 +127,9 @@ def send_webhook(url: str, payload: dict, timeout: float = 15.0) -> int:
         raise RuntimeError(f"webhook returned HTTP {exc.code}: {detail}") from exc
 
 
-def _text(report: Report) -> str:
+def _text(
+    report: Report, *, changes: list[NotificationChange] | None = None
+) -> str:
     chosen = certificates_in_window(report)
     counts = report.summary()
     lines = [
@@ -135,4 +151,10 @@ def _text(report: Report) -> str:
         lines.append(f"- … and {remaining} more")
     if report.gaps:
         lines.append(f"{len(report.gaps)} source(s) could not be read.")
+    if changes is not None:
+        lines.append("Changes:")
+        lines.extend(
+            f"- {change.fingerprint}: {change.previous or 'new'} → {change.current}"
+            for change in changes
+        )
     return "\n".join(lines)

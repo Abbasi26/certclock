@@ -19,6 +19,7 @@ from certclock.outputs.checkmk import render_checkmk
 from certclock.outputs.ics import render_ics
 from certclock.outputs.markdown import render_markdown
 from certclock.outputs.prometheus import render_prometheus
+from certclock.notify_state import NotificationChange
 from certclock.outputs.webhook import payload_for, preview_document, send_webhook
 
 
@@ -209,6 +210,20 @@ def test_webhook_preview_does_not_send(monkeypatch: pytest.MonkeyPatch, tmp_path
     assert preview["sent"] is False
     assert "old.example.test" in preview["slack"]["text"]
     assert preview["teams"]["@type"] == "MessageCard"
+
+
+def test_webhook_formats_include_changes_only_when_requested(tmp_path: Path, now: dt.datetime):
+    report = _report(tmp_path, now)
+    changes = [NotificationChange("fingerprint", "WARN", "OK")]
+
+    generic = payload_for(report, "generic", changes=changes)
+    slack = payload_for(report, "slack", changes=changes)
+
+    assert generic["changes"] == [
+        {"fingerprint": "fingerprint", "previous": "WARN", "current": "OK"}
+    ]
+    assert "fingerprint: WARN → OK" in slack["text"]
+    assert "changes" not in payload_for(report, "generic")
 
 
 def test_webhook_send_and_scheme_guard(tmp_path: Path, now: dt.datetime):

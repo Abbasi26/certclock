@@ -238,10 +238,13 @@ Webhooks are off. `scan` writes `webhook-preview.json` and does not post it. `--
 ```bash
 certclock notify --db certclock.db --preview
 certclock notify --db certclock.db --send --url https://hooks.example.test/certclock --format slack
+certclock notify --db certclock.db --send --url https://hooks.example.test/certclock --only-on-change
 certclock scan --config certclock.yml --send
 ```
 
 `scan --send` also requires `webhook.enabled: true` and `webhook.url` in the config. Formats are `generic` (JSON), `slack` (`{"text": ...}`), and `teams` (MessageCard). The URL must be `http://` or `https://`. Only certificates inside `notify_within_days` (default 30), including already expired ones, are included.
+
+Add `--only-on-change`, or set `webhook.only_on_change: true` for `scan`, to notify once when a certificate first reaches WARN or CRIT and again whenever it moves between OK, WARN, and CRIT. The first successful send records all observed levels; an all-OK first run writes the baseline without posting. State is kept beside the resolved database as `certclock.db.notify-state.json`. Preview-only runs never change it, incomplete collections are rejected, and only a successful HTTP 2xx response advances it. The database directory must be writable, and only one change-only sender should use a database at a time.
 
 ## Required permissions
 
@@ -255,7 +258,7 @@ CertClock does not change remote systems. The only write outside the output dire
 | Intune connector script | Read access to the connector event log on the connector server (local administrators have it). No Intune or Graph permission |
 | ADCS CSV | Whoever runs `certutil -view` needs read access on the CA. CertClock only reads the file they produce |
 | Ansible | SSH as an account that can read the certificate paths. `become` is off. Ansible stages the collector script in a temp directory on the host |
-| Webhook | Outbound HTTP from the machine running CertClock, and only after `--send` |
+| Webhook | Outbound HTTP from the machine running CertClock, and only after `--send`; change-only delivery also needs write access beside the database |
 
 Treat `certclock.db` and the reports as an inventory: they contain host names, paths, and certificate metadata.
 
