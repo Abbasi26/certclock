@@ -23,6 +23,7 @@ from certclock.intune_connector import evaluate as evaluate_intune
 from certclock.intune_connector import format_text as format_intune
 from certclock.intune_connector import load_export as load_intune_export
 from certclock.inventory import Inventory
+from certclock.notify_state import deliver_notification, plan_notification
 from certclock.outputs import write_reports
 from certclock.outputs.checkmk import render_checkmk
 from certclock.outputs.webhook import payload_for, preview_document, send_webhook
@@ -74,6 +75,11 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="after writing the preview, POST the webhook (off unless you pass this)",
     )
+    scan_cmd.add_argument(
+        "--only-on-change",
+        action="store_true",
+        help="send only new certificate levels and later level changes",
+    )
     scan_cmd.set_defaults(func=_cmd_scan)
 
     report = commands.add_parser("report", help="write reports from an existing inventory")
@@ -121,6 +127,11 @@ def _parser() -> argparse.ArgumentParser:
     mode = notify.add_mutually_exclusive_group(required=True)
     mode.add_argument("--preview", action="store_true")
     mode.add_argument("--send", action="store_true", help="POST the payload. Implies a preview on stdout first.")
+    notify.add_argument(
+        "--only-on-change",
+        action="store_true",
+        help="send only new certificate levels and later level changes",
+    )
     notify.set_defaults(func=_cmd_notify)
 
     collect = commands.add_parser("collect", help="read TLS endpoints or certificate files into the inventory")
@@ -218,8 +229,14 @@ def _cmd_demo(args: argparse.Namespace) -> int:
 
 def _cmd_scan(args: argparse.Namespace) -> int:
     config = load_config(args.config)
-    result = scan(config, send=args.send)
-    _print_scan(result.report, result.files, result.webhook_sent, config)
+    result = scan(config, send=args.send, only_on_change=args.only_on_change)
+    _print_scan(
+        result.report,
+        result.files,
+        result.webhook_sent,
+        config,
+        result.webhook_reason,
+    )
     return 0
 
 
@@ -260,7 +277,10 @@ def _cmd_check(args: argparse.Namespace) -> int:
 
 def _cmd_notify(args: argparse.Namespace) -> int:
     report = _load_report(args)
-    preview = preview_document(report)
+    plan = None
+    if args.only_on_change:
+        plan = plan_notification(report, args.db, args.url, args.format)
+    preview = preview_document(report, changes=plan.changes if plan is not None else None)
     print(json.dumps(preview, indent=2))
     if not args.send:
         print("webhook_sent: no")
@@ -268,7 +288,18 @@ def _cmd_notify(args: argparse.Namespace) -> int:
     url = args.url
     if not url:
         raise RuntimeError("pass --url to send. Nothing was sent.")
-    status = send_webhook(url, payload_for(report, args.format))
+    payload = payload_for(
+        report, args.format, changes=plan.changes if plan is not None else None
+    )
+    if plan is not None:
+        status = deliver_notification(plan, url, payload, send_webhook)
+        if status is None:
+            print("webhook_sent: no (unchanged)")
+            return 0
+    else:
+        status = send_webhook(url, payload)
+        if not 200 <= status < 300:
+            raise RuntimeError(f"webhook returned HTTP {status}")
     print(f"webhook_sent: yes\nhttp_status: {status}")
     return 0
 
@@ -346,7 +377,9 @@ def _load_report(args: argparse.Namespace):
         return build_report(inventory, config, utcnow())
 
 
-def _print_scan(report, files, sent: bool, config: Config) -> None:
+def _print_scan(
+    report, files, sent: bool, config: Config, reason: str | None = None
+) -> None:
     summary = report.summary()
     print(f"certificates: {summary['total']}")
     print(f"expired: {summary['expired']}")
@@ -357,6 +390,8 @@ def _print_scan(report, files, sent: bool, config: Config) -> None:
     _print_paths(files)
     if sent:
         print("webhook_sent: yes")
+    elif reason == "unchanged":
+        print("webhook_sent: no (unchanged)")
     elif config.webhook_enabled:
         print("webhook_sent: no (pass --send to transmit the preview)")
     else:

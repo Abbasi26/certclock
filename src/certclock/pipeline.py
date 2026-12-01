@@ -12,6 +12,11 @@ from certclock.explain import explain
 from certclock.hosts import load_hosts
 from certclock.inventory import Inventory
 from certclock.models import Report
+from certclock.notify_state import (
+    NotificationPlan,
+    deliver_notification,
+    plan_notification,
+)
 from certclock.outputs import write_reports
 from certclock.outputs.webhook import payload_for, send_webhook
 from certclock.owners import assign_owners, load_owners
@@ -23,9 +28,16 @@ class ScanResult:
     files: dict[str, Path]
     webhook_sent: bool
     database: Path
+    webhook_reason: str | None = None
 
 
-def scan(config: Config, *, send: bool = False, now: dt.datetime | None = None) -> ScanResult:
+def scan(
+    config: Config,
+    *,
+    send: bool = False,
+    only_on_change: bool = False,
+    now: dt.datetime | None = None,
+) -> ScanResult:
     """Replace the database with one read-only collection, then write reports.
 
     ``send`` is the only switch that contacts a webhook. The preview file is
@@ -44,11 +56,30 @@ def scan(config: Config, *, send: bool = False, now: dt.datetime | None = None) 
         for collector in collectors:
             inventory.ingest(collector.collect(), moment)
         report = build_report(inventory, config, moment)
-        files = write_reports(report, output_dir)
+        change_mode = only_on_change or config.webhook_only_on_change
+        plan = None
+        if change_mode:
+            plan = plan_notification(
+                report, database, config.webhook_url, config.webhook_format
+            )
+        files = write_reports(
+            report,
+            output_dir,
+            webhook_changes=plan.changes if plan is not None else None,
+        )
         sent = False
+        reason = None
         if send:
-            sent = _send(config, report)
-    return ScanResult(report=report, files=files, webhook_sent=sent, database=database)
+            sent = _send(config, report, plan)
+            if plan is not None and not sent:
+                reason = "unchanged"
+    return ScanResult(
+        report=report,
+        files=files,
+        webhook_sent=sent,
+        database=database,
+        webhook_reason=reason,
+    )
 
 
 def build_report(inventory: Inventory, config: Config, now: dt.datetime) -> Report:
@@ -111,11 +142,21 @@ def collectors_from_config(config: Config) -> list:
     return collectors
 
 
-def _send(config: Config, report: Report) -> bool:
+def _send(config: Config, report: Report, plan: NotificationPlan | None = None) -> bool:
     if not config.webhook_enabled or not config.webhook_url:
         raise RuntimeError(
             "webhook is off. Set webhook.enabled and webhook.url, or pass --url. "
             "Nothing was sent."
         )
-    send_webhook(config.webhook_url, payload_for(report, config.webhook_format))
+    payload = payload_for(
+        report,
+        config.webhook_format,
+        changes=plan.changes if plan is not None else None,
+    )
+    if plan is not None:
+        status = deliver_notification(plan, config.webhook_url, payload, send_webhook)
+        return status is not None
+    status = send_webhook(config.webhook_url, payload)
+    if not 200 <= status < 300:
+        raise RuntimeError(f"webhook returned HTTP {status}")
     return True

@@ -13,3 +13,5 @@ certclock-out/
 htmlcov/
 testResults.xml
 .tmp/
+test-results/
+playwright-report/

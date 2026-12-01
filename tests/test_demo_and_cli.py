@@ -115,6 +115,42 @@ def test_cli_notify_requires_send(tmp_path: Path, capsys: pytest.CaptureFixture[
     assert main(["notify", "--db", str(db), "--send", "--url", "file:///tmp/nope"]) == 1
 
 
+def test_cli_notify_only_on_change_seeds_ok_without_sending(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+):
+    from certclock.inventory import Inventory
+
+    db = tmp_path / "certclock.db"
+    with Inventory(db):
+        pass
+    monkeypatch.setattr(
+        "certclock.cli.send_webhook",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("must not send")),
+    )
+
+    assert main(
+        [
+            "notify",
+            "--db",
+            str(db),
+            "--send",
+            "--url",
+            "https://hooks.example.test/certclock",
+            "--only-on-change",
+        ]
+    ) == 0
+
+    assert "webhook_sent: no (unchanged)" in capsys.readouterr().out
+    assert Path(f"{db}.notify-state.json").is_file()
+
+
+def test_config_only_on_change_requires_boolean(tmp_path: Path):
+    config = tmp_path / "certclock.yml"
+    config.write_text('webhook:\n  only_on_change: "yes"\n', encoding="utf-8")
+
+    assert main(["scan", "--config", str(config)]) == 1
+
+
 def test_cli_report_limit_and_unlimited(tmp_path: Path):
     demo = tmp_path / "demo"
     assert main(["demo", "--offline", "--out", str(demo)]) == 0

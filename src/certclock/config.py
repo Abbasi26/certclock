@@ -53,6 +53,7 @@ class Config:
     webhook_enabled: bool = False
     webhook_url: str = ""
     webhook_format: str = "generic"
+    webhook_only_on_change: bool = False
     warnings: list[str] = field(default_factory=list)
 
     @property
@@ -106,6 +107,10 @@ def load_config(path: str | Path) -> Config:
     config.webhook_enabled = bool(webhook.get("enabled", False))
     config.webhook_url = str(webhook.get("url") or "")
     config.webhook_format = str(webhook.get("format") or "generic")
+    only_on_change = webhook.get("only_on_change", False)
+    if not isinstance(only_on_change, bool):
+        raise ValueError("webhook.only_on_change must be a boolean")
+    config.webhook_only_on_change = only_on_change
     return config
 
 
