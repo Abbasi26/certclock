@@ -28,6 +28,12 @@ dependencies = [
     "PyYAML==6.0.3",
 ]
 
+[project.urls]
+Homepage = "https://github.com/Abbasi26/certclock"
+Documentation = "https://github.com/Abbasi26/certclock#readme"
+Issues = "https://github.com/Abbasi26/certclock/issues"
+Changelog = "https://github.com/Abbasi26/certclock/blob/main/CHANGELOG.md"
+
 [project.optional-dependencies]
 dev = ["pytest==9.2.0"]
 
