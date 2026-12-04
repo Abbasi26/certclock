@@ -1,6 +1,6 @@
 """Parse a TLS host list. Lines are ``host:port`` or ``host:port sni``.
 
-Also accepts HTTP(S) URLs and SMTP STARTTLS URLs such as ``smtp://host:25``.
+Also accepts HTTP(S) URLs and SMTP/IMAP STARTTLS URLs.
 """
 
 from __future__ import annotations
@@ -20,9 +20,9 @@ class Endpoint:
 
     @property
     def detail(self) -> str:
-        if self.transport == "smtp":
+        if self.transport in {"smtp", "imap"}:
             host = f"[{self.host}]" if ":" in self.host else self.host
-            return f"smtp://{host}:{self.port} SNI {self.sni}"
+            return f"{self.transport}://{host}:{self.port} SNI {self.sni}"
         return f"{self.host}:{self.port} SNI {self.sni}"
 
 
@@ -54,16 +54,16 @@ def _parse_line(raw: str, original: str) -> Endpoint:
 
     transport = "tls"
     # Accept full URLs like https://host:port/path and strip scheme/path.
-    if endpoint.startswith("smtp://"):
+    if endpoint.startswith(("smtp://", "imap://")):
         parsed = urlparse(endpoint)
+        transport = parsed.scheme
         if parsed.username is not None or parsed.password is not None:
-            raise ValueError("SMTP endpoints must not contain userinfo")
+            raise ValueError(f"{transport.upper()} endpoints must not contain userinfo")
         try:
-            port = parsed.port if parsed.port is not None else 25
+            port = parsed.port if parsed.port is not None else {"smtp": 25, "imap": 143}[transport]
         except ValueError as exc:
             raise ValueError(f"bad port in {endpoint!r}") from exc
         host = parsed.hostname or ""
-        transport = "smtp"
         endpoint = ""
     if endpoint.startswith("http://") or endpoint.startswith("https://"):
         endpoint = _strip_url_scheme_and_path(endpoint)
