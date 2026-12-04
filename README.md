@@ -50,7 +50,7 @@ That writes `certclock-demo/` in under a minute. Open `certclock-demo/index.html
 | `0` | Nothing at or past the failing level |
 | `1` | Something is at WARN (default 30 days), only with `--fail-on warn` |
 | `2` | Something is at CRIT (default 7 days) or already expired |
-| `3` | Usage or input error |
+| `3` | Usage or input error, including a `--path` or `--db` that does not exist |
 
 ```bash
 certclock check --host vpn.example.test:443 --path /etc/ssl/certs/app.pem
@@ -222,7 +222,7 @@ The export holds event ID, UTC time, level and log name only, no message text (e
 
 ### Checkmk and Prometheus
 
-`certclock checkmk` prints local-check lines and exits 0. Checkmk reads the status number, not the exit code. Put a shell wrapper on the agent:
+`certclock checkmk` prints local-check lines and exits 0. Checkmk reads the status number, not the exit code. A missing database is reported as state 3 (UNKNOWN), never as an empty OK. Put a shell wrapper on the agent:
 
 ```sh
 #!/bin/sh
