@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Notes for coding agents (and humans) working in `certclock`. README.md, SPEC.md and CONTRIBUTING.md describe the project; this file only covers how to work in it.
+Notes for coding agents (and humans) working in `certclock`. README.md and CONTRIBUTING.md describe the project; this file only covers how to work in it.
 
 ## Before you open a pull request
 
