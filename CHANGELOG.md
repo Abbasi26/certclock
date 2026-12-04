@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Removed internal restore notes and the original agent task prompt (`RESTORE_REPORT.md`, `SPEC.md`) from the repository root.
 - IMAP STARTTLS certificate checks via `imap://host[:port]` in endpoint lists and `check --host`, with port 143 by default and optional SNI, without mailbox access
 - Input errors fail loudly: `check` exits 3 when a `--path` or `--db` does not exist instead of reporting "OK: 0 certificates"; `report` and `notify` refuse a missing database instead of creating an empty one; `checkmk` reports UNKNOWN for a missing database; `scan --config` with invalid YAML prints the line and column instead of a traceback.
 - Webhooks: optional `--only-on-change` delivery for `notify` and `scan`, with per-certificate OK/WARN/CRIT state, first-run baselines, transition details in previews and payloads, and state advancement only after HTTP 2xx
