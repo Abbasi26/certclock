@@ -128,6 +128,13 @@ def run_check(
         raise ValueError("pass --db, or at least one --host, --host-file, or --path")
     if crit_days > warn_days:
         raise ValueError("--crit-days must not be larger than --warn-days")
+    # A typo in a gate must not turn into a green build: a path or database that
+    # does not exist is an input error (exit 3), not "0 certificates, OK".
+    missing = [path for path in paths if not Path(path).exists()]
+    if missing:
+        raise ValueError("--path does not exist: " + ", ".join(missing))
+    if db and not Path(db).is_file():
+        raise ValueError(f"--db does not exist: {db} (run certclock scan or collect first)")
 
     config = Config(
         database="",

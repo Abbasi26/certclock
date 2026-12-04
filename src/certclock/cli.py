@@ -248,6 +248,10 @@ def _cmd_report(args: argparse.Namespace) -> int:
 
 
 def _cmd_checkmk(args: argparse.Namespace) -> int:
+    if not Path(args.db).is_file():
+        # Checkmk local check: state 3 (UNKNOWN) instead of a silent OK on an empty inventory.
+        sys.stdout.write(f'3 "CertClock summary" - UNKNOWN - database not found: {args.db}\n')
+        return 0
     sys.stdout.write(render_checkmk(_load_report(args)))
     return 0
 
@@ -361,7 +365,13 @@ def _ingest(database: str, fresh: bool, collector) -> int:
     return 0
 
 
+def _require_db(path: str) -> None:
+    if not Path(path).is_file():
+        raise ValueError(f"database not found: {path} (run certclock scan or collect first)")
+
+
 def _load_report(args: argparse.Namespace):
+    _require_db(args.db)
     config = Config(
         database=args.db,
         owners_file=getattr(args, "owners", None),

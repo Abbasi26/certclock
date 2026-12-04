@@ -70,9 +70,20 @@ class Config:
         return str(path)
 
 
+def _yaml_location(exc: yaml.YAMLError) -> str:
+    mark = getattr(exc, "problem_mark", None)
+    problem = getattr(exc, "problem", None) or "parse error"
+    if mark is None:
+        return str(problem)
+    return f"{problem} at line {mark.line + 1}, column {mark.column + 1}"
+
+
 def load_config(path: str | Path) -> Config:
     file_path = Path(path)
-    raw = yaml.safe_load(file_path.read_text(encoding="utf-8")) or {}
+    try:
+        raw = yaml.safe_load(file_path.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as exc:
+        raise ValueError(f"{path}: not valid YAML ({_yaml_location(exc)})") from exc
     if not isinstance(raw, dict):
         raise ValueError(f"{path}: config must be a mapping")
     unknown = sorted(set(raw) - _KNOWN)
