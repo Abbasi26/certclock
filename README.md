@@ -134,6 +134,12 @@ vpn.example.test:443
 
 The optional second field is the SNI name and the name checked against the SAN (or the common name, if the certificate has no SAN). CertClock records the leaf and every other certificate the handshake presented. On Python 3.13+ it uses `SSLSocket.get_unverified_chain()`. On older 3.11 and 3.12 it uses `openssl s_client -showcerts` when `openssl` is on `PATH`, and otherwise keeps the leaf only. A leaf-only read is not reported as a missing intermediate, because the chain was not seen.
 
+Use `imap://` to check a mail server's STARTTLS certificate without signing in or reading mail. The default port is 143; an explicit port and optional SNI name are supported in `--host` and hosts files. Missing or rejected STARTTLS is reported as a collection gap.
+
+```bash
+certclock check --host imap://mail.example.test --fail-on warn
+```
+
 ### Files
 
 Directories are walked for `.pem`, `.crt`, `.cer`, `.der`, `.pfx`, and `.p12`. A file you pass directly is read even if the suffix is unusual. Certificate blocks are stored. `PRIVATE KEY` blocks are ignored and called out in a warning. Password-protected PKCS#12 is skipped. CertClock does not prompt for a password and does not try one. Export the public certificates yourself (`openssl pkcs12 -nokeys`) if you need them in the inventory. Files larger than 2 MB are skipped.
@@ -296,7 +302,7 @@ See [ROADMAP.md](ROADMAP.md) for v0.2 progress and good first issues.
 
 - Read-only Intune SCEP/PKCS inventory
 - An optional WinRM runner for the Windows script that already ships
-- STARTTLS for SMTP, IMAP, and LDAP
+- STARTTLS for LDAP (SMTP and IMAP are supported)
 - Invoking `certutil` on a local CA, still read-only
 - Keeping more than the latest snapshot
 

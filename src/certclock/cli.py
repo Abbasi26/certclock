@@ -100,7 +100,7 @@ def _parser() -> argparse.ArgumentParser:
         "--host",
         action="append",
         default=[],
-        help="host[:port] [sni] or smtp://host[:port] [sni] (SMTP default: 25); repeatable",
+        help="host[:port] [sni], smtp://host[:port] [sni] or imap://host[:port] [sni] (defaults: 443/25/143); repeatable",
     )
     host_group.add_argument(
         "--hosts-file", default=None, help="read TLS or SMTP STARTTLS endpoints from a hosts file"

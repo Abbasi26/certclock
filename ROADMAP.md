@@ -7,7 +7,8 @@ CertClock stays a read-only, agentless inventory. Anything that changes a remote
 - [x] `certclock check`: pass/fail gate with exit codes for CI, cron, and pre-change checks
 - [x] GitHub Action (`uses: Abbasi26/certclock@<ref>`) with a Markdown job summary
 - [x] `report.md` next to the HTML timeline, for issues, wikis, and chat tools
-- [ ] STARTTLS for SMTP (`smtp://host:25`), IMAP, and LDAP endpoints
+- [x] STARTTLS for SMTP (`smtp://host:25`) and IMAP (`imap://host:143`) endpoints
+- [ ] STARTTLS for LDAP endpoints
 - [ ] Keep more than the latest snapshot and show what changed between two scans
 
 ## Later
