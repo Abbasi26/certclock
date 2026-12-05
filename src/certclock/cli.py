@@ -116,6 +116,11 @@ def _parser() -> argparse.ArgumentParser:
         help="flag end-entity certificates valid for longer than this; 0 turns it off",
     )
     check.add_argument("--timeout", type=float, default=8.0)
+    check.add_argument(
+        "--require-complete",
+        action="store_true",
+        help="exit 3 if the inventory is empty or has collection gaps or warnings",
+    )
     check.add_argument("--fail-on", default="crit", choices=("warn", "crit", "never"))
     check.add_argument("--format", default="text", choices=("text", "json", "markdown", "checkmk", "prometheus"))
     check.set_defaults(func=_cmd_check)
@@ -257,7 +262,7 @@ def _cmd_checkmk(args: argparse.Namespace) -> int:
 
 
 def _cmd_check(args: argparse.Namespace) -> int:
-    from certclock.check import EXIT_ERROR, render, run_check
+    from certclock.check import EXIT_ERROR, input_issues, render, run_check
 
     try:
         outcome = run_check(
@@ -271,11 +276,14 @@ def _cmd_check(args: argparse.Namespace) -> int:
             timeout=args.timeout,
             fail_on=args.fail_on,
             hosts_file=args.hosts_file,
+            require_complete=args.require_complete,
         )
     except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
         print(f"certclock: {exc}", file=sys.stderr)
         return EXIT_ERROR
     sys.stdout.write(render(outcome, args.format))
+    if args.require_complete and outcome.exit_code == EXIT_ERROR:
+        print("certclock: incomplete inventory: " + "; ".join(input_issues(outcome.report)), file=sys.stderr)
     return outcome.exit_code
 
 
