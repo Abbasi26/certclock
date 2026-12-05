@@ -50,7 +50,7 @@ That writes `certclock-demo/` in under a minute. Open `certclock-demo/index.html
 | `0` | Nothing at or past the failing level |
 | `1` | Something is at WARN (default 30 days), only with `--fail-on warn` |
 | `2` | Something is at CRIT (default 7 days) or already expired |
-| `3` | Usage or input error, including a `--path` or `--db` that does not exist |
+| `3` | Usage or input error, including missing inputs and an incomplete inventory with `--require-complete` |
 
 ```bash
 certclock check --host vpn.example.test:443 --path /etc/ssl/certs/app.pem
@@ -67,6 +67,13 @@ CRIT: 3 certificates, 1 expired, 1 within 7 days, 1 within 30 days
   CRIT     4d  edge.example.test  (10.0.0.8:443 SNI edge.example.test)
   WARN    20d  soon.example.test  (/etc/ssl/certs/soon.pem)
 ```
+
+For a gate that must not pass on missing data, add `--require-complete`. It
+returns 3 for zero certificates, a collection gap, or any collection warning
+(including ignored private-key blocks). That takes precedence over
+`--fail-on` and applies to saved inventory data too. The command still emits the
+report; JSON includes `input_complete` and `warnings` alongside the expiry
+status. Without this option, existing exit behavior is unchanged.
 
 ### GitHub Action
 
