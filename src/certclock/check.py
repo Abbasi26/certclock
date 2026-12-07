@@ -297,7 +297,7 @@ def render_json_outcome(outcome: CheckOutcome) -> str:
         "status": {0: "ok", 1: "warn", 2: "crit"}[outcome.worst],
         "exit_code": outcome.exit_code,
         "input_complete": not input_issues(report),
-        "warnings": report.warnings,
+        "warning_count": len(report.warnings),
         "warn_days": report.warn_days,
         "crit_days": report.crit_days,
         "summary": report.summary(),

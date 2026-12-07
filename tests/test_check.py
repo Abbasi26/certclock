@@ -645,7 +645,9 @@ def test_require_complete_detects_a_skipped_file_even_with_good_input(tmp_path, 
     document = json.loads(captured.out)
     assert document["summary"]["total"] == 1
     assert document["input_complete"] is False
-    assert any("unreadable.pem" in item for item in document["warnings"])
+    assert document["warning_count"] == 1
+    assert "warnings" not in document
+    assert "unreadable.pem" not in captured.out
 
 
 def test_require_complete_preserves_expiry_threshold_for_complete_input(tmp_path, capsys):

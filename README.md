@@ -72,7 +72,7 @@ For a gate that must not pass on missing data, add `--require-complete`. It
 returns 3 for zero certificates, a collection gap, or any collection warning
 (including ignored private-key blocks). That takes precedence over
 `--fail-on` and applies to saved inventory data too. The command still emits the
-report; JSON includes `input_complete` and `warnings` alongside the expiry
+report; JSON includes `input_complete` and `warning_count`, but not raw warning text, alongside the expiry
 status. Without this option, existing exit behavior is unchanged.
 
 ### GitHub Action
