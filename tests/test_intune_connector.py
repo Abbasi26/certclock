@@ -96,6 +96,8 @@ def test_cli_json(capsys):
     assert out["status"] == "failure"
     assert out["last_health_event"]["name"] == "HealthMessageUploadFailure"
     assert out["source"].startswith("https://learn.microsoft.com/")
+    assert out["status_scope"] == "local_connector_events"
+    assert out["collected_at"] == "2026-11-03T06:00:00Z"
 
 
 def test_cli_text(capsys):
@@ -112,7 +114,11 @@ def test_cli_text(capsys):
         ({"hours": 12}, "does not declare coverage"),
         ({"collected_at": None}, "collection timestamp is missing or invalid"),
         ({"collected_at": "2026-11-03T06:00:00"}, "collection timestamp is missing or invalid"),
-        ({"collected_at": "2026-11-01T06:00:00Z"}, "collected more than"),
+        ({"collected_at": "2026-11-01T06:00:00Z"}, "does not observe the last 5 minutes"),
+        ({"collected_at": "2026-11-03T05:30:00Z"}, "does not observe the last 5 minutes"),
+        ({"errors": False}, "read-error list is missing or invalid"),
+        ({"errors": {}}, "read-error list is missing or invalid"),
+        ({"errors": ""}, "read-error list is missing or invalid"),
         ({"collected_at": "2026-11-03T04:59:59Z"}, "events dated after collection"),
         ({"collected_at": "2026-11-03T06:01:00Z"}, "collected after the evaluation time"),
         ({"version": True}, "version is missing or unsupported"),
@@ -131,6 +137,14 @@ def test_stale_success_warns_but_recent_success_is_ok():
     assert stale.exit_code == 1
     assert "no successful health upload in the last 24 h" in stale.reasons
     assert evaluate(_doc((5000, "2026-11-02T06:00:00Z")), NOW).exit_code == 0
+
+
+def test_collection_grace_boundary():
+    doc = _doc((5000, "2026-11-03T05:30:00Z"))
+    doc["collected_at"] = "2026-11-03T05:55:00Z"
+    assert evaluate(doc, NOW).exit_code == 0
+    doc["collected_at"] = "2026-11-03T05:54:59Z"
+    assert evaluate(doc, NOW).exit_code == 1
 
 
 @pytest.mark.parametrize("output_format", ["text", "json"])

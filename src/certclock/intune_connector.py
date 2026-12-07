@@ -110,6 +110,7 @@ EVENTS: dict[int, tuple[str, str]] = {
 }
 
 HEALTH_IDS = (5000, 5001, 5002)
+COLLECTION_GRACE = dt.timedelta(minutes=5)
 
 STATUS_OK = "ok"
 STATUS_WARNING = "warning"
@@ -145,6 +146,7 @@ class ConnectorHealth:
     unknown_ids: list[int] = field(default_factory=list)
     reasons: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    collected_at: dt.datetime | None = None
 
     @property
     def exit_code(self) -> int:
@@ -167,6 +169,7 @@ class ConnectorHealth:
             "warnings": self.warnings,
             "source": SOURCE_URL,
             "status_scope": "local_connector_events",
+            "collected_at": None if self.collected_at is None else format_datetime(self.collected_at),
             "exit_code": self.exit_code,
         }
 
@@ -237,23 +240,27 @@ def evaluate(document: dict, now: dt.datetime, window_hours: int = 24) -> Connec
     warnings: list[str] = []
     events = parse_events(document, warnings)
     read_errors = document.get("errors")
-    if read_errors:
-        count = len(read_errors) if isinstance(read_errors, list) else 1
-        warnings.append(f"event collection reported read errors ({count}); details omitted")
+    if not isinstance(read_errors, list):
+        warnings.append("export read-error list is missing or invalid; details omitted")
+    elif read_errors:
+        warnings.append(f"event collection reported read errors ({len(read_errors)}); details omitted")
     if type(document.get("version")) is not int or document["version"] != 1:
         warnings.append("export version is missing or unsupported")
     coverage = document.get("hours")
     if type(coverage) is not int or not window_hours <= coverage <= 8760:
         warnings.append(f"export does not declare coverage of the requested {window_hours} h window")
+    collected_at = None
     try:
         collected_at = _parse_export_time(document.get("collected_at"))
     except (ValueError, OverflowError):
         warnings.append("export collection timestamp is missing or invalid")
     else:
-        if collected_at < since:
-            warnings.append(f"export was collected more than {window_hours} h before the evaluation time")
+        if now - collected_at > COLLECTION_GRACE:
+            warnings.append("export does not observe the last 5 minutes before evaluation")
         if collected_at > now:
             warnings.append("export was collected after the evaluation time")
+        if type(coverage) is int and 1 <= coverage <= 8760 and collected_at - since > dt.timedelta(hours=coverage):
+            warnings.append("export collection begins after the requested window starts")
         if any(event.time_created > collected_at for event in events):
             warnings.append("export contains events dated after collection")
             events = [event for event in events if event.time_created <= collected_at]
@@ -316,6 +323,7 @@ def evaluate(document: dict, now: dt.datetime, window_hours: int = 24) -> Connec
         unknown_ids=sorted(unknown),
         reasons=reasons,
         warnings=warnings,
+        collected_at=collected_at,
     )
 
 
@@ -325,6 +333,8 @@ def format_text(health: ConnectorHealth) -> str:
         "source: local connector events (not Intune admin-center status)",
         f"events in the last {health.window_hours} h: {health.events_in_window}",
     ]
+    if health.collected_at is not None:
+        lines.append(f"export collected: {format_datetime(health.collected_at)}")
     last = health.last_health_event
     if last is None:
         lines.append("last health upload: none in export")
