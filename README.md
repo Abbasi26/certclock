@@ -219,7 +219,7 @@ Since Ballot [SC-081v3](https://cabforum.org/2025/04/11/ballot-sc081v3-introduce
 
 ### Intune Certificate Connector events
 
-Intune shows the health of the Certificate Connector for Microsoft Intune only in the admin center; Graph offers just the beta `ndesConnector` resource. The connector does log locally. Microsoft Learn documents the log (Applications and Services Logs > Microsoft > Intune > Certificate Connectors, Admin and Operational), the event source `Microsoft-Intune-CertificateConnectors`, and every event ID ([overview, Logging](https://learn.microsoft.com/en-us/intune/fundamentals/certificates/connector/overview#logging), [install](https://learn.microsoft.com/en-us/intune/fundamentals/certificates/connector/setup-connector)).
+Intune shows the health of the Certificate Connector for Microsoft Intune only in the admin center; the separate [Graph beta `ndesConnector` resource](https://learn.microsoft.com/en-us/graph/api/resources/intune-deviceconfig-ndesconnector?view=graph-rest-beta) does not expose that status and is not used by this check. The connector does log locally. Microsoft Learn documents the log (Applications and Services Logs > Microsoft > Intune > Certificate Connectors, Admin and Operational), the event source `Microsoft-Intune-CertificateConnectors`, and every event ID ([overview, Logging](https://learn.microsoft.com/en-us/intune/fundamentals/certificates/connector/overview#logging), [install](https://learn.microsoft.com/en-us/intune/fundamentals/certificates/connector/setup-connector)).
 
 On the connector server, export the events read-only and evaluate them anywhere:
 
@@ -231,7 +231,7 @@ powershell -ExecutionPolicy Bypass -File Get-CertClockIntuneConnector.ps1 -Hours
 certclock intune-connector --path intune.json --window-hours 24
 ```
 
-The export holds event ID, UTC time, level and log name only, no message text (events can name devices, users and thumbprints). The result is `failure` (exit 2) when the newest health upload event is 5002 `HealthMessageUploadFailure` or a documented `*Failure` event occurred in the window, `warning` (exit 1) for 5001 or a documented retry event, no health upload event at all, or a read error, and `ok` (exit 0) otherwise. This is the connector's own view, not the admin-center status. Service state and the connector's client certificate are not checked, because Learn does not document their names for the current connector.
+The export holds event ID, UTC time, level and log name only, no message text (events can name devices, users and thumbprints). The result is `failure` (exit 2) when the newest health upload event is 5002 `HealthMessageUploadFailure` or a documented `*Failure` event occurred in the window, `warning` (exit 1) for 5001 or a documented retry event, no recent successful health upload, or an incomplete, stale or inconsistent export (including read errors), and `ok` (exit 0) only for recent successful evidence without detected gaps. The window (1–8760 hours, default 24) is an operator choice, not a Microsoft-defined health SLA. Raw read-error details are omitted from text and JSON reports; the input file itself may still contain local details. This is the connector's own view, not the admin-center status. Service state and the connector's client certificate are not checked, because Learn does not document their names for the current connector.
 
 ### Checkmk and Prometheus
 
