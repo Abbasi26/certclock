@@ -618,3 +618,59 @@ def test_check_db_path_leaf_with_issuer_in_db_gets_issuer_expires_first(tmp_path
     # Should have issuer_expires_first problem
     problem_codes = {p.code for p in leaf_cert.problems}
     assert "issuer_expires_first" in problem_codes, f"Missing issuer_expires_first: {problem_codes}"
+
+
+def test_require_complete_rejects_empty_inventory_but_emits_json(tmp_path, capsys):
+    assert main(["check", "--path", str(tmp_path)]) == EXIT_OK
+    capsys.readouterr()
+    code = main(["check", "--path", str(tmp_path), "--require-complete", "--format", "json"])
+    captured = capsys.readouterr()
+    assert code == EXIT_ERROR
+    assert "no certificates collected" in captured.err
+    document = json.loads(captured.out)
+    assert document["input_complete"] is False
+    assert document["exit_code"] == EXIT_ERROR
+
+
+def test_require_complete_detects_a_skipped_file_even_with_good_input(tmp_path, capsys):
+    _cert_file(tmp_path, "ok.example.test", 50)
+    (tmp_path / "unreadable.pem").write_text("not a certificate", encoding="utf-8")
+    code = main([
+        "check", "--path", str(tmp_path), "--require-complete", "--fail-on", "never",
+        "--format", "json",
+    ])
+    captured = capsys.readouterr()
+    assert code == EXIT_ERROR
+    assert "collection warning" in captured.err
+    document = json.loads(captured.out)
+    assert document["summary"]["total"] == 1
+    assert document["input_complete"] is False
+    assert document["warning_count"] == 1
+    assert "warnings" not in document
+    assert "unreadable.pem" not in captured.out
+
+
+def test_require_complete_preserves_expiry_threshold_for_complete_input(tmp_path, capsys):
+    path = _cert_file(tmp_path, "soon.example.test", 4)
+    assert main(["check", "--path", str(path), "--require-complete", "--format", "json"]) == EXIT_CRIT
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    assert json.loads(captured.out)["input_complete"] is True
+
+
+def test_require_complete_rejects_gap_even_when_a_certificate_was_collected(tmp_path, monkeypatch):
+    from certclock.models import CollectionResult, Gap
+
+    monkeypatch.setattr(
+        "certclock.check.TlsCollector.collect",
+        lambda self: CollectionResult(
+            gaps=[Gap("tls", "missing.example.test:443", "synthetic timeout")],
+            replaced_sources=("tls",),
+        ),
+    )
+    path = _cert_file(tmp_path, "ok.example.test", 50)
+    result = run_check(
+        db=None, paths=[str(path)], hosts=["missing.example.test:443"], require_complete=True
+    )
+    assert result.report.summary()["total"] == 1
+    assert result.exit_code == EXIT_ERROR

@@ -94,13 +94,29 @@ class CheckOutcome:
     exit_code: int
 
 
-def evaluate(report: Report, fail_on: str = "crit") -> CheckOutcome:
+def input_issues(report: Report) -> list[str]:
+    """Explain why a strict gate cannot establish a complete inventory."""
+    issues = []
+    if not report.certificates:
+        issues.append("no certificates collected")
+    if report.gaps:
+        issues.append(f"{len(report.gaps)} collection gap(s)")
+    if report.warnings:
+        issues.append(f"{len(report.warnings)} collection warning(s)")
+    return issues
+
+
+def evaluate(
+    report: Report, fail_on: str = "crit", *, require_complete: bool = False
+) -> CheckOutcome:
     if fail_on not in {"warn", "crit", "never"}:
         raise ValueError(f"fail_on must be warn, crit, or never, not {fail_on!r}")
     worst = 0
     for cert in report.certificates:
         worst = max(worst, status_code(cert, report.warn_days, report.crit_days))
-    if fail_on == "never":
+    if require_complete and input_issues(report):
+        code = EXIT_ERROR
+    elif fail_on == "never":
         code = EXIT_OK
     elif worst == 2:
         code = EXIT_CRIT
@@ -123,6 +139,7 @@ def run_check(
     timeout: float = 8.0,
     fail_on: str = "crit",
     hosts_file: str | None = None,
+    require_complete: bool = False,
 ) -> CheckOutcome:
     if not db and not hosts and not paths and not hosts_file:
         raise ValueError("pass --db, or at least one --host, --host-file, or --path")
@@ -153,7 +170,7 @@ def run_check(
     if db and not hosts and not paths and not hosts_file:
         with Inventory(db) as inventory:
             report = build_report(inventory, config, now)
-        return evaluate(report, fail_on)
+        return evaluate(report, fail_on, require_complete=require_complete)
 
     # Case B: db provided AND ad-hoc collection -> merge prod + temp
     if db and (hosts or paths or hosts_file):
@@ -186,7 +203,7 @@ def run_check(
         report = _build_merged_report(
             all_certs, all_gaps, all_warnings, config, now
         )
-        return evaluate(report, fail_on)
+        return evaluate(report, fail_on, require_complete=require_complete)
 
     # Case C: no db -> current behaviour (temp DB only)
     with tempfile.TemporaryDirectory(prefix="certclock-check-") as scratch:
@@ -201,7 +218,7 @@ def run_check(
             if paths:
                 inventory.ingest(FileCollector(paths).collect(), now)
             report = build_report(inventory, config, now)
-    return evaluate(report, fail_on)
+    return evaluate(report, fail_on, require_complete=require_complete)
 
 
 def _build_merged_report(
@@ -279,6 +296,8 @@ def render_json_outcome(outcome: CheckOutcome) -> str:
         "generated_at": format_datetime(report.generated_at),
         "status": {0: "ok", 1: "warn", 2: "crit"}[outcome.worst],
         "exit_code": outcome.exit_code,
+        "input_complete": not input_issues(report),
+        "warning_count": len(report.warnings),
         "warn_days": report.warn_days,
         "crit_days": report.crit_days,
         "summary": report.summary(),
