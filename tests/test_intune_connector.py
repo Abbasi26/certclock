@@ -16,6 +16,8 @@ def _doc(*events, errors=None):
         "collector": "certclock-intune-connector",
         "version": 1,
         "host": "unit.example.test",
+        "hours": 168,
+        "collected_at": "2026-11-03T06:00:00Z",
         "events": [{"id": i, "time_created": t} for i, t in events],
         "errors": errors or [],
     }
@@ -55,11 +57,12 @@ def test_failures_outside_the_window_are_ignored():
     assert health.status == "failure"
 
 
-def test_unknown_ids_and_bad_rows_do_not_change_status():
+def test_unknown_ids_are_ignored_but_bad_rows_warn():
     doc = _doc((5000, "2026-11-03T05:00:00Z"), (9999, "2026-11-03T05:01:00Z"))
+    assert evaluate(doc, NOW).status == "ok"
     doc["events"].append({"id": "x"})
     health = evaluate(doc, NOW)
-    assert health.status == "ok"
+    assert health.status == "warning"
     assert health.unknown_ids == [9999]
     assert health.warnings
 
@@ -93,9 +96,74 @@ def test_cli_json(capsys):
     assert out["status"] == "failure"
     assert out["last_health_event"]["name"] == "HealthMessageUploadFailure"
     assert out["source"].startswith("https://learn.microsoft.com/")
+    assert out["status_scope"] == "local_connector_events"
+    assert out["collected_at"] == "2026-11-03T06:00:00Z"
 
 
 def test_cli_text(capsys):
     code = main(["intune-connector", "--path", str(EXAMPLE), "--as-of", "2026-11-03T06:00:00Z"])
     assert code == 2
     assert "FAILURE" in capsys.readouterr().out
+
+@pytest.mark.parametrize(
+    ("updates", "warning"),
+    [
+        ({"events": 42}, "events are missing or not an array"),
+        ({"events": False}, "events are missing or not an array"),
+        ({"events": None}, "events are missing or not an array"),
+        ({"hours": 12}, "does not declare coverage"),
+        ({"collected_at": None}, "collection timestamp is missing or invalid"),
+        ({"collected_at": "2026-11-03T06:00:00"}, "collection timestamp is missing or invalid"),
+        ({"collected_at": "2026-11-01T06:00:00Z"}, "does not observe the last 5 minutes"),
+        ({"collected_at": "2026-11-03T05:30:00Z"}, "does not observe the last 5 minutes"),
+        ({"errors": False}, "read-error list is missing or invalid"),
+        ({"errors": {}}, "read-error list is missing or invalid"),
+        ({"errors": ""}, "read-error list is missing or invalid"),
+        ({"collected_at": "2026-11-03T04:59:59Z"}, "events dated after collection"),
+        ({"collected_at": "2026-11-03T06:01:00Z"}, "collected after the evaluation time"),
+        ({"version": True}, "version is missing or unsupported"),
+    ],
+)
+def test_incomplete_or_inconsistent_export_never_reports_ok(updates, warning):
+    doc = _doc((5000, "2026-11-03T05:00:00Z"))
+    doc.update(updates)
+    health = evaluate(doc, NOW)
+    assert health.status == "warning"
+    assert any(warning in item for item in health.warnings)
+
+
+def test_stale_success_warns_but_recent_success_is_ok():
+    stale = evaluate(_doc((5000, "2026-11-02T05:59:59Z")), NOW)
+    assert stale.exit_code == 1
+    assert "no successful health upload in the last 24 h" in stale.reasons
+    assert evaluate(_doc((5000, "2026-11-02T06:00:00Z")), NOW).exit_code == 0
+
+
+def test_collection_grace_boundary():
+    doc = _doc((5000, "2026-11-03T05:30:00Z"))
+    doc["collected_at"] = "2026-11-03T05:55:00Z"
+    assert evaluate(doc, NOW).exit_code == 0
+    doc["collected_at"] = "2026-11-03T05:54:59Z"
+    assert evaluate(doc, NOW).exit_code == 1
+
+
+@pytest.mark.parametrize("output_format", ["text", "json"])
+def test_cli_partial_export_preserves_failure_and_redacts_raw_errors(tmp_path, capsys, output_format):
+    path = tmp_path / "intune.json"
+    document = _doc((5002, "2026-11-03T05:00:00Z"), errors=["private-identity@example.test"])
+    document["events"].append({"id": True, "time_created": "2026-11-03T05:30:00Z"})
+    path.write_text(json.dumps(document), encoding="utf-8")
+    code = main(["intune-connector", "--path", str(path), "--as-of", "2026-11-03T06:00:00Z", "--format", output_format])
+    assert code == 2
+    output = capsys.readouterr().out
+    assert "private-identity" not in output
+    assert "details omitted" in output
+    assert "no valid id" in output
+
+
+def test_cli_stale_export_returns_warning(tmp_path, capsys):
+    path = tmp_path / "intune.json"
+    path.write_text(json.dumps(_doc((5000, "2026-11-01T05:00:00Z"))), encoding="utf-8")
+    code = main(["intune-connector", "--path", str(path), "--as-of", "2026-11-03T06:00:00Z", "--format", "json"])
+    assert code == 1
+    assert json.loads(capsys.readouterr().out)["status"] == "warning"
