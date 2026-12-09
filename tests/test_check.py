@@ -629,6 +629,7 @@ def test_require_complete_rejects_empty_inventory_but_emits_json(tmp_path, capsy
     assert "no certificates collected" in captured.err
     document = json.loads(captured.out)
     assert document["input_complete"] is False
+    assert document["status"] == "incomplete"
     assert document["exit_code"] == EXIT_ERROR
 
 
@@ -674,3 +675,33 @@ def test_require_complete_rejects_gap_even_when_a_certificate_was_collected(tmp_
     )
     assert result.report.summary()["total"] == 1
     assert result.exit_code == EXIT_ERROR
+
+@pytest.mark.parametrize("fmt", ["text", "markdown", "json"])
+def test_strict_check_renders_incomplete_status_without_hiding_expiry(tmp_path, capsys, fmt):
+    _cert_file(tmp_path, "expired.example.test", -3)
+    (tmp_path / "skipped.pem").write_text("no certificate material\n", encoding="utf-8")
+    code = main(["check", "--path", str(tmp_path), "--require-complete", "--format", fmt])
+    captured = capsys.readouterr()
+    assert code == EXIT_ERROR
+    assert "incomplete inventory" in captured.err
+    assert "expired.example.test" in captured.out
+    if fmt == "json":
+        document = json.loads(captured.out)
+        assert document["status"] == "incomplete"
+        assert document["certificate_status"] == "crit"
+        assert document["input_complete"] is False
+        assert document["summary"]["total"] == 1
+        assert document["flagged"][0]["status"] == "crit"
+    elif fmt == "markdown":
+        assert "**certclock check: INCOMPLETE** (exit 3)" in captured.out
+    else:
+        assert captured.out.startswith("INCOMPLETE: 1 certificates")
+
+
+def test_nonstrict_check_preserves_healthy_json_status_and_shape(tmp_path, capsys):
+    _cert_file(tmp_path, "healthy.example.test", 200)
+    assert main(["check", "--path", str(tmp_path), "--format", "json"]) == EXIT_OK
+    document = json.loads(capsys.readouterr().out)
+    assert document["status"] == "ok"
+    assert document["input_complete"] is True
+    assert "certificate_status" not in document
