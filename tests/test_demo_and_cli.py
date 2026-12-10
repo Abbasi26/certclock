@@ -60,6 +60,13 @@ def test_demo_live_reads_loopback_tls(tmp_path: Path):
 def test_cli_scan_and_checkmk(tmp_path: Path):
     demo = tmp_path / "demo"
     assert main(["demo", "--offline", "--out", str(demo)]) == 0
+    calendar = (demo / "calendar.ics").read_bytes()
+    events = calendar.split(b"BEGIN:VEVENT\r\n")[1:]
+    assert events
+    for event in events:
+        lines = event.split(b"END:VEVENT\r\n", 1)[0].split(b"\r\n")
+        assert [line for line in lines if line.startswith(b"TRANSP:")] == [b"TRANSP:TRANSPARENT"]
+    assert b"BEGIN:VALARM\r\n" in calendar
     config = {
         "database": "scan.db",
         "output_dir": "out",
