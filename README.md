@@ -108,7 +108,7 @@ Reports in the output directory:
 | File | What it is |
 | --- | --- |
 | `index.html` | Self-contained timeline with expired, 7, 30, 90 day, and later buckets |
-| `calendar.ics` | One event per certificate inside the horizon (default 90 days), with 30, 7, and 1 day reminders |
+| `calendar.ics` | One event per certificate inside the horizon (default 90 days), with 30, 7, and 1 day reminders. Events do not block availability in calendar apps that honor iCalendar transparency. |
 | `checkmk.out` | Checkmk local-check text. WARN at 30 days, CRIT at 7 days or already expired |
 | `certclock.prom` | Prometheus textfile snapshot |
 | `inventory.json`, `inventory.csv` | The same rows for anything else |
