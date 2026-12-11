@@ -10,7 +10,8 @@ Exit codes:
 ``check`` can read an existing inventory (``--db``) or collect ad hoc from
 ``--host`` (direct TLS or SMTP/IMAP STARTTLS) and ``--path`` into a throwaway database,
 so a single command works
-in a CI job without a config file.
+in a CI job without a config file. A strict check with missing coverage
+reports INCOMPLETE separately from the severity of the certificates it observed.
 """
 
 from __future__ import annotations
@@ -259,10 +260,16 @@ def _build_merged_report(
     )
 
 
+def _gate_label(outcome: CheckOutcome) -> str:
+    if outcome.exit_code == EXIT_ERROR:
+        return "INCOMPLETE"
+    return {0: "OK", 1: "WARN", 2: "CRIT"}[outcome.worst]
+
+
 def render_text(outcome: CheckOutcome) -> str:
     report = outcome.report
     counts = report.summary()
-    label = {0: "OK", 1: "WARN", 2: "CRIT"}[outcome.worst]
+    label = _gate_label(outcome)
     lines = [
         f"{label}: {counts['total']} certificates, {counts['expired']} expired, "
         f"{counts['within_7']} within 7 days, {counts['within_30']} within 30 days"
@@ -294,7 +301,7 @@ def render_json_outcome(outcome: CheckOutcome) -> str:
         "tool": "certclock",
         "version": __version__,
         "generated_at": format_datetime(report.generated_at),
-        "status": {0: "ok", 1: "warn", 2: "crit"}[outcome.worst],
+        "status": _gate_label(outcome).lower(),
         "exit_code": outcome.exit_code,
         "input_complete": not input_issues(report),
         "warning_count": len(report.warnings),
@@ -325,6 +332,8 @@ def render_json_outcome(outcome: CheckOutcome) -> str:
         ],
         "gaps": [{"source": g.source, "detail": g.detail, "message": g.message} for g in report.gaps],
     }
+    if outcome.exit_code == EXIT_ERROR:
+        document["certificate_status"] = {0: "ok", 1: "warn", 2: "crit"}[outcome.worst]
     return json.dumps(document, indent=2) + "\n"
 
 
@@ -341,7 +350,7 @@ def render(outcome: CheckOutcome, fmt: str) -> str:
         return render_json_outcome(outcome)
     if fmt == "markdown":
         text = render_markdown(outcome.report)
-        label = {0: "OK", 1: "WARN", 2: "CRIT"}[outcome.worst]
+        label = _gate_label(outcome)
         total = outcome.report.summary()["total"]
         head, _, rest = text.partition("\n")
         return f"{head}\n**certclock check: {label}** (exit {outcome.exit_code}) — {total} certificates{rest}"

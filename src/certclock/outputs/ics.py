@@ -43,6 +43,8 @@ def _event(cert: ReportCert, stamp: str, generated_at: datetime) -> list[str]:
         f"DTSTAMP:{stamp}",
         f"DTSTART:{begin_stamp}",
         f"DTEND:{end_stamp}",
+        # Expiry markers are reminders, not appointments (RFC 5545 §3.8.2.7).
+        "TRANSP:TRANSPARENT",
         f"SUMMARY:{_escape(summary)}",
         f"DESCRIPTION:{_escape(description)}",
     ]
