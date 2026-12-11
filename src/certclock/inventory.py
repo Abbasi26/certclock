@@ -98,24 +98,29 @@ class Inventory:
         self.conn.commit()
 
     def replace_sources(self, sources: tuple[str, ...] | list[str]) -> None:
+        with self.conn:
+            self._replace_sources(sources)
+
+    def _replace_sources(self, sources: tuple[str, ...] | list[str]) -> None:
         for source in sources:
             self.conn.execute("DELETE FROM observations WHERE source = ?", (source,))
             self.conn.execute("DELETE FROM gaps WHERE source = ?", (source,))
             self.conn.execute("DELETE FROM warnings WHERE source = ?", (source,))
         self._delete_orphans()
-        self.conn.commit()
 
     def ingest(self, result: CollectionResult, now: dt.datetime | None = None) -> None:
         moment = ensure_utc(now or dt.datetime.now(dt.timezone.utc))
-        if result.replaced_sources:
-            self.replace_sources(result.replaced_sources)
-        for warning in result.warnings:
-            self.add_warning(result.replaced_sources[0] if result.replaced_sources else "scan", warning)
-        for gap in result.gaps:
-            self.add_gap(gap)
-        for observation in result.observations:
-            self._ingest_observation(observation, moment)
-        self.conn.commit()
+        # Replace the previous snapshot only if every new observation was stored.
+        with self.conn:
+            if result.replaced_sources:
+                self._replace_sources(result.replaced_sources)
+            warning_source = result.replaced_sources[0] if result.replaced_sources else "scan"
+            for warning in result.warnings:
+                self.add_warning(warning_source, warning)
+            for gap in result.gaps:
+                self.add_gap(gap)
+            for observation in result.observations:
+                self._ingest_observation(observation, moment)
 
     def add_warning(self, source: str, message: str) -> None:
         self.conn.execute(
