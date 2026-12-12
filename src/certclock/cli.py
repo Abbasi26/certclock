@@ -362,9 +362,11 @@ def _cmd_export(args: argparse.Namespace) -> int:
 
 def _ingest(database: str, fresh: bool, collector) -> int:
     with Inventory(database) as inventory:
+        result = collector.collect()
         if fresh:
-            inventory.wipe()
-        inventory.ingest(collector.collect(), utcnow())
+            inventory.replace_snapshot([result], utcnow())
+        else:
+            inventory.ingest(result, utcnow())
         count = len(inventory.certificates())
         warnings = inventory.warnings()
     print(f"certificates: {count}")

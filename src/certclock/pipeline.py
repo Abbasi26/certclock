@@ -49,12 +49,9 @@ def scan(
     output_dir = Path(config.resolve(config.output_dir) or config.output_dir)
     collectors = collectors_from_config(config)
     with Inventory(database) as inventory:
-        inventory.wipe()
-        for warning in config.warnings:
-            inventory.add_warning("config", warning)
-            inventory.conn.commit()
-        for collector in collectors:
-            inventory.ingest(collector.collect(), moment)
+        # Collect before taking the SQLite writer lock.
+        results = [collector.collect() for collector in collectors]
+        inventory.replace_snapshot(results, moment, config.warnings)
         report = build_report(inventory, config, moment)
         change_mode = only_on_change or config.webhook_only_on_change
         plan = None
