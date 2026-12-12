@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Updated `cryptography` to 51.0.1. The upstream 51.0 release tightened X.509 parsing; some non-conforming older certificates (for example, ones with an empty Subject Alternative Name extension) may no longer be readable. DSA support is deprecated upstream, not yet removed. If you use the composite action, pin a tested commit rather than `@main` and validate the update with a representative certificate set before changing your pin. See the [upstream changelog](https://cryptography.io/en/51.0.1/changelog/).
 - Removed internal restore notes and the original agent task prompt (`RESTORE_REPORT.md`, `SPEC.md`) from the repository root.
 - IMAP STARTTLS certificate checks via `imap://host[:port]` in endpoint lists and `check --host`, with port 143 by default and optional SNI, without mailbox access
 - Input errors fail loudly: `check` exits 3 when a `--path` or `--db` does not exist instead of reporting "OK: 0 certificates"; `report` and `notify` refuse a missing database instead of creating an empty one; `checkmk` reports UNKNOWN for a missing database; `scan --config` with invalid YAML prints the line and column instead of a traceback.
