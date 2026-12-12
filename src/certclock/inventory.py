@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import sqlite3
+from collections.abc import Iterable
 from pathlib import Path
 
 from certclock.dates import ensure_utc, format_datetime, parse_datetime
@@ -91,11 +92,27 @@ class Inventory:
         self.close()
 
     def wipe(self) -> None:
-        self.conn.executescript(
-            "DELETE FROM observations; DELETE FROM certificates; "
-            "DELETE FROM gaps; DELETE FROM warnings;"
-        )
-        self.conn.commit()
+        with self.conn:
+            self._clear_snapshot()
+
+    def _clear_snapshot(self) -> None:
+        # executescript would implicitly commit a pending transaction.
+        self.conn.execute("DELETE FROM observations")
+        self.conn.execute("DELETE FROM certificates")
+        self.conn.execute("DELETE FROM gaps")
+        self.conn.execute("DELETE FROM warnings")
+
+    def replace_snapshot(
+        self, results: Iterable[CollectionResult], now: dt.datetime, warnings: Iterable[str] = ()
+    ) -> None:
+        """Commit a complete scan or retain the last snapshot on failure."""
+        moment = ensure_utc(now)
+        with self.conn:
+            self._clear_snapshot()
+            for warning in warnings:
+                self.add_warning("config", warning)
+            for result in results:
+                self._store_result(result, moment)
 
     def replace_sources(self, sources: tuple[str, ...] | list[str]) -> None:
         with self.conn:
@@ -112,15 +129,18 @@ class Inventory:
         moment = ensure_utc(now or dt.datetime.now(dt.timezone.utc))
         # Replace the previous snapshot only if every new observation was stored.
         with self.conn:
-            if result.replaced_sources:
-                self._replace_sources(result.replaced_sources)
-            warning_source = result.replaced_sources[0] if result.replaced_sources else "scan"
-            for warning in result.warnings:
-                self.add_warning(warning_source, warning)
-            for gap in result.gaps:
-                self.add_gap(gap)
-            for observation in result.observations:
-                self._ingest_observation(observation, moment)
+            self._store_result(result, moment)
+
+    def _store_result(self, result: CollectionResult, moment: dt.datetime) -> None:
+        if result.replaced_sources:
+            self._replace_sources(result.replaced_sources)
+        warning_source = result.replaced_sources[0] if result.replaced_sources else "scan"
+        for warning in result.warnings:
+            self.add_warning(warning_source, warning)
+        for gap in result.gaps:
+            self.add_gap(gap)
+        for observation in result.observations:
+            self._ingest_observation(observation, moment)
 
     def add_warning(self, source: str, message: str) -> None:
         self.conn.execute(
