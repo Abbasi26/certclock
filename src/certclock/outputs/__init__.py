@@ -16,16 +16,9 @@ from certclock.outputs.tabular import render_csv, render_json
 from certclock.outputs.webhook import preview_document
 
 
-def write_reports(
-    report: Report,
-    output_dir: str | Path,
-    *,
-    markdown_limit: int | None = 50,
-    webhook_changes: list[NotificationChange] | None = None,
-) -> dict[str, Path]:
+def report_paths(output_dir: str | Path) -> dict[str, Path]:
     directory = Path(output_dir)
-    directory.mkdir(parents=True, exist_ok=True)
-    files = {
+    return {
         "html": directory / "index.html",
         "ics": directory / "calendar.ics",
         "checkmk": directory / "checkmk.out",
@@ -35,6 +28,18 @@ def write_reports(
         "markdown": directory / "report.md",
         "webhook_preview": directory / "webhook-preview.json",
     }
+
+
+def write_reports(
+    report: Report,
+    output_dir: str | Path,
+    *,
+    markdown_limit: int | None = 50,
+    webhook_changes: list[NotificationChange] | None = None,
+) -> dict[str, Path]:
+    directory = Path(output_dir)
+    files = report_paths(directory)
+    directory.mkdir(parents=True, exist_ok=True)
     files["html"].write_text(render_html(report), encoding="utf-8")
     files["ics"].write_text(render_ics(report), encoding="utf-8", newline="")
     files["checkmk"].write_text(render_checkmk(report), encoding="utf-8")

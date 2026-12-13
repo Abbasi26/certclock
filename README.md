@@ -127,6 +127,8 @@ certclock report --db certclock.db --out certclock-out --owners owners.yml
 certclock checkmk --db certclock.db --owners owners.yml
 ```
 
+`report` refuses to write any files if one of its output paths points to the inventory database.
+
 `scan` starts from an empty database. `collect` and `import` replace previous rows from that same source and leave the others. Delete the database for a full reset. The database is the latest snapshot, not a history of past scans.
 
 ### TLS endpoints
