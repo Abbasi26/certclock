@@ -24,7 +24,7 @@ from certclock.intune_connector import format_text as format_intune
 from certclock.intune_connector import load_export as load_intune_export
 from certclock.inventory import Inventory
 from certclock.notify_state import deliver_notification, plan_notification
-from certclock.outputs import write_reports
+from certclock.outputs import report_paths, write_reports
 from certclock.outputs.checkmk import render_checkmk
 from certclock.outputs.webhook import payload_for, preview_document, send_webhook
 from certclock.pipeline import build_report, scan
@@ -246,6 +246,18 @@ def _cmd_scan(args: argparse.Namespace) -> int:
 
 
 def _cmd_report(args: argparse.Namespace) -> int:
+    _require_db(args.db)
+    database = Path(args.db)
+    resolved_db = database.resolve()
+    for target in report_paths(args.out).values():
+        matches_db = target.resolve() == resolved_db
+        if not matches_db:
+            try:
+                matches_db = target.samefile(database)
+            except FileNotFoundError:
+                pass
+        if matches_db:
+            raise ValueError(f"report output would overwrite the inventory database: {target}")
     report = _load_report(args)
     files = write_reports(report, args.out, markdown_limit=args.limit)
     _print_paths(files)
