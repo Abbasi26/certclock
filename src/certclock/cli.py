@@ -363,11 +363,21 @@ def _cmd_export(args: argparse.Namespace) -> int:
     destination = Path(args.dest)
     destination.mkdir(parents=True, exist_ok=True)
     bundled = files("certclock").joinpath("bundled")
-    for name in _BUNDLED:
-        target = destination / name
-        target.write_bytes(bundled.joinpath(name).read_bytes())
-        if name.endswith(".py"):
-            target.chmod(0o755)
+    exports = [(destination / name, bundled.joinpath(name).read_bytes()) for name in _BUNDLED]
+    missing = set()
+    for target, content in exports:
+        if target.is_symlink() or (
+            target.exists() and (not target.is_file() or target.read_bytes() != content)
+        ):
+            raise ValueError(f"refusing to overwrite {target}; choose a different --dest")
+        if not target.exists():
+            missing.add(target)
+    for target, content in exports:
+        if target in missing:
+            with target.open("xb") as output:
+                output.write(content)
+            if target.suffix == ".py":
+                target.chmod(0o755)
         print(target)
     return 0
 
