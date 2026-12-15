@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except (OSError, ValueError, RuntimeError) as exc:
+    except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
         print(f"certclock: {exc}", file=sys.stderr)
         return 1
 
@@ -269,7 +269,12 @@ def _cmd_checkmk(args: argparse.Namespace) -> int:
         # Checkmk local check: state 3 (UNKNOWN) instead of a silent OK on an empty inventory.
         sys.stdout.write(f'3 "CertClock summary" - UNKNOWN - database not found: {args.db}\n')
         return 0
-    sys.stdout.write(render_checkmk(_load_report(args)))
+    try:
+        report = _load_report(args)
+    except sqlite3.Error:
+        sys.stdout.write('3 "CertClock summary" - UNKNOWN - cannot read inventory database\n')
+        return 0
+    sys.stdout.write(render_checkmk(report))
     return 0
 
 

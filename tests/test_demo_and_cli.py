@@ -288,3 +288,22 @@ def _certificate_row_count(text: str) -> int:
         line.startswith(("| OK |", "| WARN |", "| CRIT |"))
         for line in text.splitlines()
     )
+
+
+def test_invalid_inventory_reports_clean_errors(tmp_path: Path, capsys):
+    db = tmp_path / "inventory.sqlite3"
+    invalid = b"not a SQLite inventory\n" * 50
+    db.write_bytes(invalid)
+    output = tmp_path / "reports"
+
+    assert main(["report", "--db", str(db), "--out", str(output)]) == 1
+    streams = capsys.readouterr()
+    assert streams.out == ""
+    assert streams.err.startswith("certclock: ")
+    assert not output.exists()
+
+    assert main(["checkmk", "--db", str(db)]) == 0
+    streams = capsys.readouterr()
+    assert streams.err == ""
+    assert streams.out == '3 "CertClock summary" - UNKNOWN - cannot read inventory database\n'
+    assert db.read_bytes() == invalid
