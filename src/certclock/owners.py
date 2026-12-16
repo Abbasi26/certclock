@@ -33,7 +33,12 @@ class OwnerRule:
 
 
 def load_owners(path: str | Path) -> list[OwnerRule]:
-    raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    try:
+        raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        mark = getattr(exc, "problem_mark", None)
+        location = f" at line {mark.line + 1}, column {mark.column + 1}" if mark is not None else ""
+        raise ValueError(f"{path}: invalid owner YAML{location}") from exc
     if raw is None:
         raw = {}
     if not isinstance(raw, dict):
@@ -48,6 +53,8 @@ def load_owners(path: str | Path) -> list[OwnerRule]:
         match = rule.get("match")
         if not isinstance(match, dict) or not match:
             raise ValueError(f"{path}: rule {index} needs a non-empty 'match' mapping")
+        if any(not isinstance(key, str) for key in match):
+            raise ValueError(f"{path}: rule {index} match keys must be strings")
         unknown = sorted(set(match) - _MATCH_KEYS)
         if unknown:
             raise ValueError(
@@ -55,6 +62,11 @@ def load_owners(path: str | Path) -> list[OwnerRule]:
             )
         if "any" in match and match["any"] is not True:
             raise ValueError(f"{path}: rule {index} 'any' must be true")
+        for key, value in match.items():
+            if (key.endswith("_contains") or key == "san_suffix") and (
+                not isinstance(value, str) or not value.strip()
+            ):
+                raise ValueError(f"{path}: rule {index} '{key}' must be non-empty text")
         owner = rule.get("owner")
         if not isinstance(owner, str) or not owner.strip():
             raise ValueError(f"{path}: rule {index} needs an owner")
