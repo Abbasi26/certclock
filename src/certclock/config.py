@@ -97,12 +97,12 @@ def load_config(path: str | Path) -> Config:
     config.output_dir = str(raw.get("output_dir", config.output_dir))
     hosts = raw.get("hosts_file")
     config.hosts_file = str(hosts) if hosts else None
-    config.file_paths = [str(item) for item in raw.get("file_paths") or []]
+    config.file_paths = _source_paths(raw, "file_paths")
     owners = raw.get("owners_file")
     config.owners_file = str(owners) if owners else None
-    config.windows_json = [str(item) for item in raw.get("windows_json") or []]
-    config.linux_json = [str(item) for item in raw.get("linux_json") or []]
-    config.adcs_csv = [_adcs(item) for item in raw.get("adcs_csv") or []]
+    config.windows_json = _source_paths(raw, "windows_json")
+    config.linux_json = _source_paths(raw, "linux_json")
+    config.adcs_csv = [_adcs(item) for item in _source_list(raw, "adcs_csv")]
     config.tls_timeout_seconds = float(raw.get("tls_timeout_seconds", config.tls_timeout_seconds))
     config.horizon_days = int(raw.get("horizon_days", config.horizon_days))
     config.warn_days = int(raw.get("warn_days", config.warn_days))
@@ -123,6 +123,23 @@ def load_config(path: str | Path) -> Config:
         raise ValueError("webhook.only_on_change must be a boolean")
     config.webhook_only_on_change = only_on_change
     return config
+
+
+def _source_list(raw: dict, name: str) -> list:
+    value = raw.get(name)
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise ValueError(f"{name} must be a list")
+    return value
+
+
+def _source_paths(raw: dict, name: str) -> list[str]:
+    items = _source_list(raw, name)
+    for index, item in enumerate(items, start=1):
+        if not isinstance(item, str) or not item.strip():
+            raise ValueError(f"{name} entry {index} must be a non-empty path string")
+    return items
 
 
 def _adcs(item) -> AdcsSource:

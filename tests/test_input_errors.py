@@ -49,3 +49,23 @@ def test_scan_invalid_yaml_is_clean_error(tmp_path: Path, capsys: pytest.Capture
     err = capsys.readouterr().err
     assert "not valid YAML" in err
     assert "line" in err
+
+
+@pytest.mark.parametrize(("field", "value", "message"), [
+    ("file_paths", "sample.pem", "file_paths must be a list"),
+    ("windows_json", "{sample.json: true}", "windows_json must be a list"),
+    ("linux_json", "false", "linux_json must be a list"),
+    ("adcs_csv", "0", "adcs_csv must be a list"),
+    ("file_paths", "[null]", "file_paths entry 1 must be a non-empty path string"),
+])
+def test_scan_rejects_malformed_source_lists(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], field: str, value: str, message: str
+):
+    config = tmp_path / "certclock.yml"
+    config.write_text(
+        f"database: inventory.db\noutput_dir: reports\n{field}: {value}\n", encoding="utf-8"
+    )
+    assert main(["scan", "--config", str(config)]) == 1
+    assert message in capsys.readouterr().err
+    assert not (tmp_path / "inventory.db").exists()
+    assert not (tmp_path / "reports").exists()
