@@ -41,6 +41,8 @@ certclock demo
 
 That writes `certclock-demo/` in under a minute. Open `certclock-demo/index.html`. The data is fictional (`example.test`, Example Laboratory). Add `--offline` to skip the loopback TLS servers. Nothing is sent anywhere. `webhook_sent: no` in the summary means the preview file was written and not posted.
 
+Use a fresh or empty `--out` directory. You can rerun in a directory created by this version of the demo as long as it contains only its generated files. For an older demo directory or one holding other files, choose a new path; CertClock leaves the existing contents untouched.
+
 ## Gate a pipeline with `certclock check`
 
 `check` is the one-liner for CI, cron, and "is it safe to change this?" moments. It collects ad hoc (or reads an existing `--db`), prints the certificates that need attention, and sets the exit code:
