@@ -251,13 +251,7 @@ def test_demo_relative_output_rerun(
     destination = Path("nested") / "demo"
     output_dir = str(destination) if as_string else destination
 
-    for dirty in (False, True):
-        if dirty:
-            work = destination / ".work"
-            work.mkdir()
-            (work / "owners.yml").write_text("invalid: [", encoding="utf-8")
-            (work / "stale.key").write_text("stale material", encoding="utf-8")
-
+    for _ in range(2):
         result = run_demo(output_dir, live=False)
 
         assert result.output_dir == destination

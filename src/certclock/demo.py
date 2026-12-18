@@ -5,7 +5,6 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
-import shutil
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,8 +24,8 @@ from certclock.inventory import Inventory
 from certclock.localtls import LocalTlsServer
 from certclock.mint import Minted, mint, mint_sha1
 from certclock.parse import fingerprint_der, pem_certificates
+from certclock.outputs import report_paths, write_reports
 from certclock.pipeline import build_report
-from certclock.outputs import write_reports
 
 
 @dataclass
@@ -41,18 +40,44 @@ class DemoResult:
     files: dict[str, Path]
 
 
+_DEMO_MARKER = ".certclock-demo"
+_DEMO_SIGNATURE = b"CertClock demo output v1\n"
+
+
+def _prepare_destination(destination: Path) -> None:
+    if destination.is_symlink() or (destination.exists() and not destination.is_dir()):
+        raise ValueError(f"demo output is not a regular directory: {destination}")
+    destination.mkdir(parents=True, exist_ok=True)
+    entries = {item.name: item for item in destination.iterdir()}
+    marker = destination / _DEMO_MARKER
+    if not entries:
+        with marker.open("xb") as file:
+            file.write(_DEMO_SIGNATURE)
+        return
+    if marker.is_symlink() or not marker.is_file():
+        raise ValueError(f"demo output directory is not empty; choose a fresh --out: {destination}")
+    with marker.open("rb") as file:
+        signature = file.read(len(_DEMO_SIGNATURE) + 1)
+    if signature != _DEMO_SIGNATURE:
+        raise ValueError(f"demo output directory is not empty; choose a fresh --out: {destination}")
+
+    allowed = {path.name for path in report_paths(destination).values()} | {"certclock.db"}
+    for name, item in entries.items():
+        if name != _DEMO_MARKER and (name not in allowed or item.is_symlink() or not item.is_file()):
+            raise ValueError(f"demo output contains unexpected entry; choose a fresh --out: {item}")
+    # Rebuild only known generated files; never recursively delete the output directory.
+    for name in allowed & entries.keys():
+        entries[name].unlink()
+
+
 def run_demo(output_dir: str | Path, *, live: bool = True) -> DemoResult:
     """Build a fictional inventory and render every report. Deletes key material."""
 
     started = time.perf_counter()
     now = utcnow()
     destination = Path(output_dir)
-    
-    # Clean the output directory to handle re-runs into existing directories
-    if destination.exists():
-        shutil.rmtree(destination)
-    destination.mkdir(parents=True, exist_ok=True)
-    
+    _prepare_destination(destination)
+
     database = destination / "certclock.db"
     work = destination / ".work"
     work.mkdir()
