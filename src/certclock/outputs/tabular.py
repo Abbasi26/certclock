@@ -32,6 +32,21 @@ def render_json(report: Report) -> str:
     return json.dumps(report_document(report), indent=2, sort_keys=False) + "\n"
 
 
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r", "\n")
+
+
+def _csv_cell(value: object) -> object:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return value
+    if value is None:
+        return ""
+    text = str(value)
+    # Neutralize spreadsheet formula injection in untrusted certificate metadata.
+    if text.startswith(_FORMULA_START) or text.lstrip().startswith(_FORMULA_START):
+        return "'" + text
+    return text
+
+
 def render_csv(report: Report) -> str:
     buffer = io.StringIO()
     writer = csv.writer(buffer, lineterminator="\n")
@@ -60,24 +75,27 @@ def render_csv(report: Report) -> str:
     for cert in report.certificates:
         writer.writerow(
             [
-                cert.fingerprint,
-                cert.subject_cn,
-                cert.subject,
-                cert.issuer,
-                cert.serial,
-                format_datetime(cert.not_before),
-                format_datetime(cert.not_after),
-                cert.days_remaining,
-                cert.bucket,
-                cert.owner or "",
-                cert.service or "",
-                cert.key_type or "",
-                "" if cert.key_size is None else cert.key_size,
-                cert.signature_algorithm or "",
-                " ".join(cert.sans),
-                "; ".join(f"{source_label(obs.source)}: {obs.detail}" for obs in cert.sources),
-                " | ".join(problem.message for problem in cert.problems),
-                cert.dependency_note or "",
+                _csv_cell(value)
+                for value in (
+                    cert.fingerprint,
+                    cert.subject_cn,
+                    cert.subject,
+                    cert.issuer,
+                    cert.serial,
+                    format_datetime(cert.not_before),
+                    format_datetime(cert.not_after),
+                    cert.days_remaining,
+                    cert.bucket,
+                    cert.owner or "",
+                    cert.service or "",
+                    cert.key_type or "",
+                    "" if cert.key_size is None else cert.key_size,
+                    cert.signature_algorithm or "",
+                    " ".join(cert.sans),
+                    "; ".join(f"{source_label(obs.source)}: {obs.detail}" for obs in cert.sources),
+                    " | ".join(problem.message for problem in cert.problems),
+                    cert.dependency_note or "",
+                )
             ]
         )
     return buffer.getvalue()

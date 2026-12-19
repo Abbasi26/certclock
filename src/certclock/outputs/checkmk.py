@@ -75,7 +75,10 @@ def _service_names(certs: list[ReportCert]) -> dict[str, str]:
     names: dict[str, str] = {}
     for cert in certs:
         base = cert.subject_cn or cert.fingerprint[:12]
+        normalized = " ".join(base.split()).replace('"', "'")
         if counts[cert.subject_cn] > 1:
-            base = f"{base} {cert.fingerprint[:8]}"
-        names[cert.fingerprint] = " ".join(base.split()).replace('"', "'")[:80]
+            suffix = f" {cert.fingerprint[:8]}"
+            names[cert.fingerprint] = normalized[: 80 - len(suffix)].rstrip() + suffix
+        else:
+            names[cert.fingerprint] = normalized[:80]
     return names
