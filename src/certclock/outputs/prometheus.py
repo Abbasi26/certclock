@@ -41,7 +41,12 @@ def render_prometheus(report: Report) -> str:
         expires = int(ensure_utc(cert.not_after).timestamp())
         lines.append(f"certclock_certificate_days_remaining{{{labels}}} {cert.days_remaining}")
         lines.append(f"certclock_certificate_not_after_seconds{{{labels}}} {expires}")
+        seen_problems: set[tuple[str, str, str]] = set()
         for problem in cert.problems:
+            key = (cert.fingerprint, cert.subject_cn, problem.code)
+            if key in seen_problems:
+                continue
+            seen_problems.add(key)
             problem_labels = _labels(
                 {
                     "fingerprint": cert.fingerprint,
@@ -60,6 +65,7 @@ def _labels(pairs: dict[str, str]) -> str:
 def _escape(value: str) -> str:
     return (
         value.replace("\\", "\\\\")
+        .replace("\r", "")
         .replace("\n", "\\n")
         .replace('"', '\\"')
     )
