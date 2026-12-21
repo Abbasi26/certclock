@@ -69,3 +69,22 @@ def test_scan_rejects_malformed_source_lists(
     assert message in capsys.readouterr().err
     assert not (tmp_path / "inventory.db").exists()
     assert not (tmp_path / "reports").exists()
+
+
+@pytest.mark.parametrize("timeout", ["nan", "inf", "-inf", "0", "-1", "invalid"])
+@pytest.mark.parametrize("action", ["check", "collect"])
+def test_tls_timeout_must_be_finite_and_positive(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], action: str, timeout: str
+):
+    db = tmp_path / "inventory.db"
+    if action == "check":
+        argv = ["check", "--path", str(tmp_path), "--fail-on", "never"]
+    else:
+        argv = ["collect", "tls", "--hosts", str(tmp_path / "hosts.txt"), "--db", str(db), "--fresh"]
+    with pytest.raises(SystemExit) as exc:
+        main([*argv, f"--timeout={timeout}"])
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "must be a finite number of seconds greater than zero" in output.err
+    assert not db.exists()
