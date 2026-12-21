@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sqlite3
 import sys
 from importlib.resources import files
@@ -115,7 +116,7 @@ def _parser() -> argparse.ArgumentParser:
         default=100,
         help="flag end-entity certificates valid for longer than this; 0 turns it off",
     )
-    check.add_argument("--timeout", type=float, default=8.0)
+    check.add_argument("--timeout", type=_positive_timeout, default=8.0)
     check.add_argument(
         "--require-complete",
         action="store_true",
@@ -144,7 +145,7 @@ def _parser() -> argparse.ArgumentParser:
     tls = collect_sub.add_parser("tls")
     _add_db_args(tls, with_thresholds=False)
     tls.add_argument("--hosts", required=True)
-    tls.add_argument("--timeout", type=float, default=8.0)
+    tls.add_argument("--timeout", type=_positive_timeout, default=8.0)
     tls.add_argument("--fresh", action="store_true")
     tls.set_defaults(func=_cmd_collect_tls)
     files_cmd = collect_sub.add_parser("files")
@@ -208,6 +209,16 @@ def _add_report_args(parser: argparse.ArgumentParser) -> None:
         default=50,
         help="maximum certificates in report.md (default: 50; 0 means unlimited)",
     )
+
+
+def _positive_timeout(value: str) -> float:
+    try:
+        seconds = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("must be a finite number of seconds greater than zero") from None
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise argparse.ArgumentTypeError("must be a finite number of seconds greater than zero")
+    return seconds
 
 
 def _nonnegative_int(value: str) -> int:
