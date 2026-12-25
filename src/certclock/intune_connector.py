@@ -269,7 +269,15 @@ def evaluate(document: dict, now: dt.datetime, window_hours: int = 24) -> Connec
     in_window = [event for event in events if since <= event.time_created <= now]
 
     health = [event for event in events if event.event_id in HEALTH_IDS and event.time_created <= now]
-    last_health = max(health, key=lambda event: event.time_created) if health else None
+    # The collector writes timestamps at second precision. Different outcomes
+    # at the same time therefore cannot be ordered reliably by export order.
+    # Prefer the highest documented severity among equally recent events.
+    health_severity = {SUCCESS: 0, RETRY: 1, FAILURE: 2}
+    last_health = max(health, key=lambda event: (event.time_created, health_severity[event.kind])) if health else None
+    if last_health is not None:
+        latest_ids = {event.event_id for event in health if event.time_created == last_health.time_created}
+        if len(latest_ids) > 1:
+            warnings.append("conflicting health upload results share the newest timestamp; highest severity used")
 
     failures: dict[int, int] = {}
     retries: dict[int, int] = {}
