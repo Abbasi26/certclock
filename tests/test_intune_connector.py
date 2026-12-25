@@ -44,6 +44,28 @@ def test_newest_health_retry_is_a_warning():
     assert health.status == "warning"
 
 
+@pytest.mark.parametrize(("other_id", "expected_status", "expected_exit"), [(5001, "warning", 1), (5002, "failure", 2)])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_tied_health_uploads_are_order_independent(tmp_path, capsys, other_id, expected_status, expected_exit, reverse):
+    events = [(5000, "2026-11-03T05:00:00Z"), (other_id, "2026-11-03T05:00:00Z")]
+    if reverse:
+        events.reverse()
+    path = tmp_path / "tied.json"
+    path.write_text(json.dumps(_doc(*events)), encoding="utf-8")
+    code = main(["intune-connector", "--path", str(path), "--as-of", "2026-11-03T06:00:00Z", "--format", "json"])
+    out = json.loads(capsys.readouterr().out)
+    assert code == expected_exit
+    assert out["status"] == expected_status
+    assert out["last_health_event"]["id"] == other_id
+    assert any("highest severity used" in warning for warning in out["warnings"])
+
+
+def test_tied_historical_health_uploads_do_not_override_newer_success():
+    health = evaluate(_doc((5002, "2026-11-03T04:00:00Z"), (5000, "2026-11-03T04:00:00Z"), (5000, "2026-11-03T05:00:00Z")), NOW)
+    assert health.status == "ok"
+    assert not health.warnings
+
+
 def test_no_health_event_is_a_warning():
     health = evaluate(_doc((4006, "2026-11-03T05:10:00Z")), NOW)
     assert health.status == "warning"
