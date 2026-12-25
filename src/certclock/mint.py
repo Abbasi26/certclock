@@ -199,11 +199,16 @@ def mint_sha1(
 
 
 def _generate_key(kind: str) -> PrivateKey:
+    # These keys exist only to mint fictional demo and test certificates.
+    # They are not production key material, so the key-size rules are suppressed.
     if kind == "ec":
+        # nosemgrep: python.cryptography.security.insufficient-ec-key-size.insufficient-ec-key-size
         return ec.generate_private_key(ec.SECP256R1())
     if kind == "rsa":
+        # nosemgrep: python.cryptography.security.insufficient-rsa-key-size.insufficient-rsa-key-size
         return rsa.generate_private_key(public_exponent=65537, key_size=2048)
     if kind == "rsa1024":
+        # nosemgrep: python.cryptography.security.insufficient-rsa-key-size.insufficient-rsa-key-size
         return rsa.generate_private_key(public_exponent=65537, key_size=1024)
     raise ValueError(f"unknown key kind {kind!r}")
 
