@@ -81,11 +81,15 @@ def _yaml_location(exc: yaml.YAMLError) -> str:
 def load_config(path: str | Path) -> Config:
     file_path = Path(path)
     try:
-        raw = yaml.safe_load(file_path.read_text(encoding="utf-8")) or {}
+        raw = yaml.safe_load(file_path.read_text(encoding="utf-8"))
     except yaml.YAMLError as exc:
         raise ValueError(f"{path}: not valid YAML ({_yaml_location(exc)})") from exc
+    if raw is None:
+        raw = {}
     if not isinstance(raw, dict):
         raise ValueError(f"{path}: config must be a mapping")
+    if any(not isinstance(key, str) for key in raw):
+        raise ValueError(f"{path}: config keys must be strings")
     unknown = sorted(set(raw) - _KNOWN)
     config = Config()
     config._base_dir = file_path.parent.resolve()  # noqa: SLF001 - used by resolve()
@@ -112,10 +116,15 @@ def load_config(path: str | Path) -> Config:
     if config.max_validity_days < 0:
         raise ValueError("max_validity_days must be 0 (off) or a positive number of days")
     config.notify_within_days = int(raw.get("notify_within_days", config.notify_within_days))
-    webhook = raw.get("webhook") or {}
+    webhook = raw.get("webhook")
+    if webhook is None:
+        webhook = {}
     if not isinstance(webhook, dict):
         raise ValueError("webhook must be a mapping")
-    config.webhook_enabled = bool(webhook.get("enabled", False))
+    enabled = webhook.get("enabled", False)
+    if not isinstance(enabled, bool):
+        raise ValueError("webhook.enabled must be a boolean")
+    config.webhook_enabled = enabled
     config.webhook_url = str(webhook.get("url") or "")
     config.webhook_format = str(webhook.get("format") or "generic")
     only_on_change = webhook.get("only_on_change", False)
