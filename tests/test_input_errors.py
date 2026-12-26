@@ -88,3 +88,39 @@ def test_tls_timeout_must_be_finite_and_positive(
     assert output.out == ""
     assert "must be a finite number of seconds greater than zero" in output.err
     assert not db.exists()
+
+
+@pytest.mark.parametrize(("payload", "message"), [
+    ("[]", "config must be a mapping"),
+    ("false", "config must be a mapping"),
+    ("0", "config must be a mapping"),
+    ('""', "config must be a mapping"),
+    ("1: test", "config keys must be strings"),
+    ("webhook: []", "webhook must be a mapping"),
+    ("webhook: false", "webhook must be a mapping"),
+    ("webhook: 0", "webhook must be a mapping"),
+    ('webhook: ""', "webhook must be a mapping"),
+    ('webhook: {enabled: "false"}', "webhook.enabled must be a boolean"),
+    ("webhook: {enabled: 0}", "webhook.enabled must be a boolean"),
+    ("webhook: {enabled: null}", "webhook.enabled must be a boolean"),
+])
+def test_scan_rejects_malformed_config_before_creating_outputs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], payload: str, message: str
+):
+    config = tmp_path / "config.yml"
+    config.write_text(payload, encoding="utf-8")
+    assert main(["scan", "--config", str(config)]) == 1
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert message in output.err
+    assert "Traceback" not in output.err
+    assert list(tmp_path.iterdir()) == [config]
+
+
+@pytest.mark.parametrize("payload", ["", "{}", "webhook: null", "webhook: {enabled: false}"])
+def test_scan_accepts_empty_config_and_webhook_defaults(tmp_path: Path, payload: str):
+    config = tmp_path / "config.yml"
+    config.write_text(payload, encoding="utf-8")
+    assert main(["scan", "--config", str(config)]) == 0
+    assert (tmp_path / "certclock.db").is_file()
+    assert (tmp_path / "certclock-out" / "inventory.json").is_file()
