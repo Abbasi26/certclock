@@ -112,13 +112,15 @@ def matches(cert: StoredCert, rule: OwnerRule) -> bool:
         names = [san.lower() for san in cert.sans] or [cert.subject_cn.lower()]
         if not any(name.endswith(suffix) for name in names):
             return False
-    if "source" in match:
-        wanted = str(match["source"])
-        if not any(obs.source == wanted for obs in cert.observations):
-            return False
-    if "source_detail_contains" in match:
-        needle = str(match["source_detail_contains"]).lower()
-        if not any(needle in obs.detail.lower() for obs in cert.observations):
+    # Source and detail describe one sighting, not independent sightings of
+    # the same deduplicated certificate in unrelated systems.
+    if "source" in match or "source_detail_contains" in match:
+        if not any(
+            ("source" not in match or obs.source == str(match["source"]))
+            and ("source_detail_contains" not in match
+                 or _contains(obs.detail, str(match["source_detail_contains"])))
+            for obs in cert.observations
+        ):
             return False
     if "serial" in match:
         if normalize_serial(str(match["serial"])) != cert.serial_normalized:
