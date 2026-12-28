@@ -31,40 +31,40 @@ class LinuxJsonCollector:
 
 def _read_file(path: Path, result: CollectionResult) -> None:
     if not path.is_file():
-        result.warnings.append(f"{path}: Linux collector JSON not found; skipped")
-        return
+        raise ValueError(f"{path}: Linux collector JSON not found")
     try:
         text = path.read_text(encoding="utf-8-sig")
-    except OSError:
-        result.warnings.append(f"{path}: could not read Linux collector JSON; skipped")
-        return
+    except (OSError, UnicodeError) as exc:
+        raise ValueError(f"{path}: could not read Linux collector JSON") from exc
     if any(marker in text for marker in _PRIVATE_TEXT):
-        result.warnings.append(f"{path}: export contains private key material and was refused")
-        return
+        raise ValueError(f"{path}: export contains private key material and was refused")
     try:
         document = json.loads(text)
     except json.JSONDecodeError as exc:
-        result.warnings.append(f"{path}: invalid JSON ({exc.lineno}); skipped")
-        return
+        raise ValueError(f"{path}: invalid JSON (line {exc.lineno})") from exc
     host = path.stem
     certificates = document
     if isinstance(document, dict):
         host = str(document.get("host") or host)
-        for warning in document.get("warnings") or []:
+        warnings = document.get("warnings")
+        if warnings is not None and (
+            not isinstance(warnings, list) or not all(isinstance(item, str) for item in warnings)
+        ):
+            raise ValueError(f"{path}: expected a warning list of strings")
+        for warning in warnings or []:
             result.warnings.append(f"{host}: {warning}")
-        certificates = document.get("certificates", [])
+        if "certificates" not in document:
+            raise ValueError(f"{path}: missing certificates field")
+        certificates = document["certificates"]
     if isinstance(certificates, dict):
         certificates = [certificates]
     if not isinstance(certificates, list):
-        result.warnings.append(f"{path}: expected a certificate list; skipped")
-        return
+        raise ValueError(f"{path}: expected a certificate list")
     for index, item in enumerate(certificates, start=1):
         if not isinstance(item, dict):
-            result.warnings.append(f"{path}: row {index} is not an object; skipped")
-            continue
+            raise ValueError(f"{path}: row {index} is not an object")
         if not item.get("not_after") or not (item.get("subject") or item.get("subject_cn")):
-            result.warnings.append(f"{path}: row {index} is missing subject or expiry; skipped")
-            continue
+            raise ValueError(f"{path}: row {index} is missing subject or expiry")
         remote_path = str(item.get("path") or f"certificate-{index}")
         result.observations.append(
             Observation(

@@ -124,3 +124,46 @@ def test_scan_accepts_empty_config_and_webhook_defaults(tmp_path: Path, payload:
     assert main(["scan", "--config", str(config)]) == 0
     assert (tmp_path / "certclock.db").is_file()
     assert (tmp_path / "certclock-out" / "inventory.json").is_file()
+
+
+@pytest.mark.parametrize(("payload", "message"), [
+    (None, "Linux collector JSON not found"),
+    (b"\xff", "could not read Linux collector JSON"),
+    (b"{", "invalid JSON"),
+    (b'{"host":"demo","error":"export failed"}', "missing certificates field"),
+    (b'{"certificates":null}', "expected a certificate list"),
+    (b'{"certificates":[],"warnings":true}', "expected a warning list of strings"),
+    (b'{"certificates":[false]}', "row 1 is not an object"),
+    (b'{"certificates":[{"subject":"CN=demo"}]}', "row 1 is missing subject or expiry"),
+])
+@pytest.mark.parametrize("fresh", [False, True])
+def test_bad_linux_export_does_not_replace_inventory(tmp_path, capsys, payload, message, fresh):
+    from certclock.inventory import Inventory
+
+    db = tmp_path / "inventory.db"
+    good = tmp_path / "good.json"
+    good.write_text(
+        '{"certificates":[{"subject":"CN=demo.example.test","issuer":"CN=issuer",'
+        '"serial":"42","not_before":"2026-12-01T00:00:00Z",'
+        '"not_after":"2027-01-03T00:00:00Z"}]}', encoding="utf-8",
+    )
+    assert main(["import", "linux", "--db", str(db), str(good)]) == 0
+    capsys.readouterr()
+    bad = tmp_path / "bad.json"
+    if payload is not None:
+        bad.write_bytes(payload)
+    argv = ["import", "linux", "--db", str(db), str(bad)]
+    if fresh:
+        argv.append("--fresh")
+    assert main(argv) == 1
+    output = capsys.readouterr()
+    assert message in output.err
+    assert output.out == ""
+    assert "Traceback" not in output.err
+    with Inventory(db) as inventory:
+        assert [cert.subject for cert in inventory.certificates()] == ["CN=demo.example.test"]
+    # An intentional empty collection remains valid.
+    bad.write_text('{"certificates":[],"warnings":[]}', encoding="utf-8")
+    assert main(argv) == 0
+    with Inventory(db) as inventory:
+        assert inventory.certificates() == []
