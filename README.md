@@ -177,6 +177,8 @@ Rows whose disposition is present and not issued (`20`) are skipped, so a revoke
 
 ### Linux files
 
+Missing, unreadable or malformed Linux exports fail the collection rather than replacing the previous inventory with an apparently empty result. An explicit empty certificate list is still valid.
+
 The Ansible playbook is read-only apart from uploading its own script to a temporary directory (Ansible removes that copy) and writing JSON on the controller:
 
 ```bash
