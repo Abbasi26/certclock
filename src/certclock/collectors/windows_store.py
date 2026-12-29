@@ -36,41 +36,34 @@ class WindowsStoreCollector:
 
 def _read_file(path: Path, result: CollectionResult) -> None:
     if not path.is_file():
-        result.warnings.append(f"{path}: Windows store export not found; skipped")
-        return
+        raise ValueError(f"{path}: Windows store export not found")
     try:
         text = path.read_text(encoding="utf-8-sig")
-    except OSError:
-        result.warnings.append(f"{path}: could not read Windows store export; skipped")
-        return
+    except (OSError, UnicodeError) as exc:
+        raise ValueError(f"{path}: could not read Windows store export") from exc
     if any(marker in text for marker in _PRIVATE_TEXT) or contains_private_key(text.encode("utf-8", errors="ignore")):
-        result.warnings.append(
-            f"{path}: export contains private key material and was refused"
-        )
-        return
+        raise ValueError(f"{path}: export contains private key material and was refused")
     try:
         document = json.loads(text)
     except json.JSONDecodeError as exc:
-        result.warnings.append(f"{path}: invalid JSON ({exc.lineno}); skipped")
-        return
+        raise ValueError(f"{path}: invalid JSON (line {exc.lineno})") from exc
     host = "unknown-host"
     certificates = document
     if isinstance(document, dict):
         host = str(document.get("host") or host)
-        certificates = document.get("certificates", [])
+        if "certificates" not in document:
+            raise ValueError(f"{path}: missing certificates field")
+        certificates = document["certificates"]
     if isinstance(certificates, dict):
         certificates = [certificates]
     if not isinstance(certificates, list):
-        result.warnings.append(f"{path}: expected a certificate list; skipped")
-        return
+        raise ValueError(f"{path}: expected a certificate list")
     for index, item in enumerate(certificates, start=1):
         if not isinstance(item, dict):
-            result.warnings.append(f"{path}: row {index} is not an object; skipped")
-            continue
+            raise ValueError(f"{path}: row {index} is not an object")
         meta = _meta(item)
         if meta is None:
-            result.warnings.append(f"{path}: row {index} is missing subject or expiry; skipped")
-            continue
+            raise ValueError(f"{path}: row {index} is missing subject or expiry")
         location = str(item.get("store_location") or "LocalMachine")
         store = str(item.get("store_name") or "My")
         result.observations.append(
