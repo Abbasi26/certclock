@@ -35,32 +35,33 @@ class AdcsCollector:
 
 def _read_csv(path: Path, default_issuer: str, result: CollectionResult) -> None:
     if not path.is_file():
-        result.warnings.append(f"{path}: ADCS CSV not found; skipped")
-        return
+        raise ValueError(f"{path}: ADCS CSV not found")
     try:
-        text = path.read_text(encoding="utf-8-sig", errors="replace")
-    except OSError:
-        result.warnings.append(f"{path}: could not read ADCS CSV; skipped")
-        return
-    lines = [line for line in text.splitlines() if line.strip() and not line.startswith("CertUtil:")]
+        text = path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeError) as exc:
+        raise ValueError(f"{path}: could not read ADCS CSV") from exc
+    lines = text.splitlines()
+    if any(line.startswith("CertUtil:") and "failed" in line.casefold() for line in lines):
+        raise ValueError(f"{path}: certutil reported failure")
+    lines = [line for line in lines if line.strip() and not line.startswith("CertUtil:")]
     header_index = None
     for index, line in enumerate(lines):
         if _looks_like_header(line):
             header_index = index
             break
     if header_index is None:
-        result.warnings.append(f"{path}: no certutil header row found; skipped")
-        return
-    reader = csv.reader(lines[header_index:])
+        raise ValueError(f"{path}: no certutil header row found")
     try:
-        header = next(reader)
-    except StopIteration:
-        result.warnings.append(f"{path}: empty ADCS CSV; skipped")
-        return
+        rows = list(csv.reader(lines[header_index:], strict=True))
+    except csv.Error as exc:
+        raise ValueError(f"{path}: invalid ADCS CSV") from exc
+    header, *reader = rows
     keys = [header_key(column) for column in header]
-    if not any(key in {"not_after", "common_name", "subject", "serial"} for key in keys):
-        result.warnings.append(f"{path}: header is not a certificate view; skipped")
-        return
+    known = [key for key in keys if key]
+    if "not_after" not in known or not {"common_name", "subject"}.intersection(known):
+        raise ValueError(f"{path}: header is missing name or expiry columns")
+    if len(known) != len(set(known)):
+        raise ValueError(f"{path}: duplicate certificate column")
     skipped = 0
     kept = 0
     for row_number, row in enumerate(reader, start=header_index + 2):
@@ -68,6 +69,8 @@ def _read_csv(path: Path, default_issuer: str, result: CollectionResult) -> None
             continue
         if row[0].startswith("CertUtil:"):
             continue
+        if len(row) != len(keys):
+            raise ValueError(f"{path}: row {row_number} has wrong column count")
         record = {}
         for key, cell in zip(keys, row):
             if key:
@@ -80,8 +83,7 @@ def _read_csv(path: Path, default_issuer: str, result: CollectionResult) -> None
                 continue
         meta = _meta(record, default_issuer)
         if meta is None:
-            result.warnings.append(f"{path}: row {row_number} is missing a name or expiry; skipped")
-            continue
+            raise ValueError(f"{path}: row {row_number} is missing a name or expiry")
         request_id = record.get("request_id") or str(kept + 1)
         template = record.get("template") or "unspecified"
         requester = record.get("requester") or "unknown"
