@@ -411,14 +411,14 @@ def test_windows_and_linux_dedupe_with_the_file(tmp_path: Path, now: dt.datetime
     refused.write_text('{"certificates": [], "secret": "-----BEGIN PRIVATE KEY-----\\nabc\\n"}', encoding="utf-8")
     with Inventory(tmp_path / "dedupe.db") as inventory:
         inventory.ingest(FileCollector([pem]).collect(), now)
-        inventory.ingest(WindowsStoreCollector([windows, refused]).collect(), now)
+        with pytest.raises(ValueError, match="refused"):
+            inventory.ingest(WindowsStoreCollector([windows, refused]).collect(), now)
+        inventory.ingest(WindowsStoreCollector([windows]).collect(), now)
         inventory.ingest(LinuxJsonCollector([linux]).collect(), now)
         certs = inventory.certificates()
-        warnings = inventory.warnings()
     assert len(certs) == 1
     sources = {obs.source for obs in certs[0].observations}
     assert sources == {"file", "windows-store", "linux-file"}
-    assert any("refused" in warning for warning in warnings)
 
 
 def test_custom_collector_is_ingested(tmp_path: Path, now: dt.datetime):
