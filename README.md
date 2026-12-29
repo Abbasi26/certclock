@@ -131,7 +131,7 @@ certclock checkmk --db certclock.db --owners owners.yml
 
 `report` refuses to write any files if one of its output paths points to the inventory database.
 
-`scan` starts from an empty database. `collect` and `import` replace previous rows from that same source and leave the others. Delete the database for a full reset. The database is the latest snapshot, not a history of past scans.
+`scan` starts from an empty database. `collect` and `import` replace previous rows from that same source and leave the others. Delete the database for a full reset. The database is the latest snapshot, not a history of past scans. ADCS imports reject missing or malformed CSV exports before replacing the snapshot, including duplicate recognized columns and incomplete issued-certificate rows. A header-only valid certificate view may intentionally clear the ADCS snapshot.
 
 ### TLS endpoints
 

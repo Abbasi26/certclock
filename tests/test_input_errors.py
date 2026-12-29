@@ -208,3 +208,45 @@ def test_bad_windows_export_does_not_replace_inventory(tmp_path, capsys, payload
     assert main(argv) == 0
     with Inventory(db) as inventory:
         assert inventory.certificates() == []
+
+
+@pytest.mark.parametrize(("payload", "message"), [
+    (None, "ADCS CSV not found"),
+    (b"\xff", "could not read ADCS CSV"),
+    (b"CertUtil: -view command FAILED\n", "certutil reported failure"),
+    (b"unexpected export\n", "no certutil header row found"),
+    (b"Serial Number,NotAfter\n", "header is missing name or expiry columns"),
+    (b"Common Name,NotAfter,Certificate Expiration Date\n", "duplicate certificate column"),
+    (b"Common Name,NotAfter\n\"demo,2027-01-03T00:00:00Z\n", "invalid ADCS CSV"),
+    (b"Common Name,NotAfter\ndemo,2027-01-03T00:00:00Z,extra\n", "wrong column count"),
+    (b"Common Name,NotAfter\ndemo,\n", "missing a name or expiry"),
+    (b"Common Name,NotAfter\nother,2027-01-03T00:00:00Z\nbroken,\n",
+     "missing a name or expiry"),
+])
+@pytest.mark.parametrize("fresh", [False, True])
+def test_bad_adcs_export_does_not_replace_inventory(tmp_path, capsys, payload, message, fresh):
+    from certclock.inventory import Inventory
+
+    db = tmp_path / "inventory.db"
+    good = tmp_path / "good.csv"
+    good.write_text("Common Name,Serial Number,NotAfter\n"
+                    "demo.example.test,42,2027-01-03T00:00:00Z\n", encoding="utf-8")
+    assert main(["import", "adcs", "--db", str(db), str(good)]) == 0
+    capsys.readouterr()
+    bad = tmp_path / "bad.csv"
+    if payload is not None:
+        bad.write_bytes(payload)
+    argv = ["import", "adcs", "--db", str(db), str(bad)]
+    if fresh:
+        argv.append("--fresh")
+    assert main(argv) == 1
+    output = capsys.readouterr()
+    assert message in output.err
+    assert output.out == ""
+    assert "Traceback" not in output.err
+    with Inventory(db) as inventory:
+        assert [cert.subject for cert in inventory.certificates()] == ["CN=demo.example.test"]
+    bad.write_text("Common Name,NotAfter,Request Disposition\n", encoding="utf-8")
+    assert main(argv) == 0
+    with Inventory(db) as inventory:
+        assert inventory.certificates() == []
