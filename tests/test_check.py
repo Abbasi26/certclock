@@ -193,6 +193,40 @@ def test_check_markdown_shows_gate_status(tmp_path: Path, capsys):
     assert lines[1] == "**certclock check: OK** (exit 0) — 1 certificates"
 
 
+def test_check_markdown_limit_option(tmp_path: Path, capsys):
+    """check --format markdown --limit N limits the certificate table."""
+    # Create 5 certificates: 3 within 30 days (WARN), 2 beyond (OK)
+    for i in range(5):
+        _cert_file(tmp_path, f"cert{i}.example.test", 10 + i * 10)
+    db = tmp_path / "limit.db"
+    paths = [str(tmp_path / f"cert{i}.example.test.pem") for i in range(5)]
+    # collect files requires --path for each file
+    collect_args = ["collect", "files", "--db", str(db)]
+    for p in paths:
+        collect_args.extend(["--path", p])
+    assert main(collect_args) == 0
+    capsys.readouterr()
+
+    # Limit to 2 certificates
+    code = main(["check", "--db", str(db), "--format", "markdown", "--limit", "2"])
+    assert code == EXIT_OK
+    out = capsys.readouterr().out
+    # Should have 2 certificate rows total (first 2 in sorted order)
+    cert_rows = [line for line in out.splitlines() if line.startswith(("| WARN |", "| OK |"))]
+    assert len(cert_rows) == 2, f"Expected 2 cert rows, got {len(cert_rows)}: {cert_rows}"
+    # Should show the "more certificates not shown" note
+    assert "3 more certificates not shown" in out
+
+    # Limit 0 = unlimited
+    capsys.readouterr()
+    code = main(["check", "--db", str(db), "--format", "markdown", "--limit", "0"])
+    assert code == EXIT_OK
+    out = capsys.readouterr().out
+    cert_rows = [line for line in out.splitlines() if line.startswith(("| WARN |", "| OK |"))]
+    assert len(cert_rows) == 5, f"Expected 5 cert rows, got {len(cert_rows)}"
+    assert "more certificates not shown" not in out
+
+
 def test_report_writes_markdown_file(tmp_path: Path):
     demo = tmp_path / "demo"
     assert main(["demo", "--offline", "--out", str(demo)]) == 0

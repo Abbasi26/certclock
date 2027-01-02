@@ -124,6 +124,12 @@ def _parser() -> argparse.ArgumentParser:
     )
     check.add_argument("--fail-on", default="crit", choices=("warn", "crit", "never"))
     check.add_argument("--format", default="text", choices=("text", "json", "markdown", "checkmk", "prometheus"))
+    check.add_argument(
+        "--limit",
+        type=_nonnegative_int,
+        default=50,
+        help="maximum certificates in markdown table (default: 50; 0 means unlimited)",
+    )
     check.set_defaults(func=_cmd_check)
 
     notify = commands.add_parser("notify", help="preview or send a webhook")
@@ -309,7 +315,7 @@ def _cmd_check(args: argparse.Namespace) -> int:
     except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
         print(f"certclock: {exc}", file=sys.stderr)
         return EXIT_ERROR
-    sys.stdout.write(render(outcome, args.format))
+    sys.stdout.write(render(outcome, args.format, limit=args.limit))
     if args.require_complete and outcome.exit_code == EXIT_ERROR:
         print("certclock: incomplete inventory: " + "; ".join(input_issues(outcome.report)), file=sys.stderr)
     return outcome.exit_code
