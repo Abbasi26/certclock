@@ -345,11 +345,11 @@ def _long_validity(report) -> list:
     ]
 
 
-def render(outcome: CheckOutcome, fmt: str) -> str:
+def render(outcome: CheckOutcome, fmt: str, *, limit: int | None = 50) -> str:
     if fmt == "json":
         return render_json_outcome(outcome)
     if fmt == "markdown":
-        text = render_markdown(outcome.report)
+        text = render_markdown(outcome.report, limit=limit)
         label = _gate_label(outcome)
         total = outcome.report.summary()["total"]
         head, _, rest = text.partition("\n")
